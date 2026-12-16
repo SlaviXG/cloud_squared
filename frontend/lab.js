@@ -93,10 +93,15 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay,
       if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'Could not delete the run.')
       records=records.filter(r=>r.id!==entry.key)
       const wasActive=activeKey===entry.key
-      setTimeout(()=>{
-        if(wasActive){activeKey='default';onDefault?.()}
-        picksKey=null;renderPicks()
-      },220)
+      // Collapse the measured height, gap included, so the panel closes up smoothly.
+      const height=row.getBoundingClientRect().height
+      const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+      await row.animate([{height:height+'px',marginTop:'0px',opacity:1,transform:'none'},
+        {height:'0px',marginTop:'-4px',opacity:0,transform:'translateX(10px)'}],
+        {duration:reduce?120:300,easing:'cubic-bezier(.3,0,.2,1)',fill:'forwards'}).finished
+      row.remove()
+      if(wasActive){activeKey='default';onDefault?.()}
+      picksKey=null;renderPicks()
     }catch(error){
       row.classList.remove('leaving')
       button.classList.remove('confirm')
