@@ -18,3 +18,30 @@ winds = ds[["u_component_of_wind", "v_component_of_wind"]].sel(
 winds.attrs = dict(dataset_id="arco-smoke", data_kind="historical", source=uri)
 winds.to_netcdf("data/arco-smoke.nc", engine="scipy")
 ```
+
+## Preparing a regional historical run
+
+The bundled sample supports starts inside its Algeria grid and trajectories whose
+requested interval stays within 00:00–01:00 UTC. Forward starts anchor the
+earliest time and backward arrivals anchor the latest time. The coverage check
+also requires finite wind at each starting parcel. The solver reports domain
+exits and missing winds encountered later along a path.
+
+For a 48-hour Easter case, choose release and arrival anchors from the observation
+timeline, then include hourly snapshots at or before the earliest run time and
+at or after the latest. An hour-aligned 48-hour pair needs 49 snapshots. A
+75-hour interval spanning ten anchors spaced three hours apart needs 76
+snapshots when the endpoints are hour-aligned.
+
+Crop both 850 and 700 hPa over the North African source, the connecting
+Mediterranean and European corridor, and the German receptor. Include space
+around the candidate paths for lateral transport and interpolation. Check the
+resulting spatial and temporal bounds before expanding the ensemble.
+
+Use the selection above with the chosen bounds, times, and both pressure levels.
+Save the crop locally as `data/<dataset_id>.nc` and set its global attributes as
+in the example. Record the source dataset version, bounding box, UTC interval,
+grid spacing, levels, missing values, and any terrain mask alongside it. Use
+that dataset ID in both pressure-level requests. The pressure surfaces can lie
+below terrain, so check surface pressure before drawing scientific conclusions
+from those paths.
