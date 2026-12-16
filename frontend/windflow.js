@@ -96,16 +96,16 @@ export function windFlow(header, buffer) {
   // Orthographic frame: screen (tx + r p, ty + r q) is c sqrt(1 - p² - q²) + ex p + ey q.
   let tx = 0, ty = 0, r = 1, width = 0, height = 0
   const c = [0, 0, 1], ex = [1, 0, 0], ey = [0, -1, 0]
-  let key = ''
+  let key = '', sizingNeeded = true
 
   let canvas = null, layer = null, dpr = 1
   let last = 0, staticKey = ''
 
-  function frame(projection) {
+  function frame(projection, moving) {
     const rot = projection.rotate(), t = projection.translate(), s = projection.scale()
     const w = globalThis.innerWidth || 0, h = globalThis.innerHeight || 0
     const next = `${s} ${t[0]} ${t[1]} ${rot[0]} ${rot[1]} ${rot[2] || 0} ${w} ${h}`
-    if (next === key) return false
+    if (next === key && (!sizingNeeded || moving)) return
     key = next
     tx = t[0]; ty = t[1]; r = s; width = w; height = h
     const k = Math.sqrt(0.75)
@@ -117,6 +117,8 @@ export function windFlow(header, buffer) {
       ex[i] = (px[i] - cc[i] * k) / 0.5
       ey[i] = (py[i] - cc[i] * k) / 0.5
     }
+    sizingNeeded = moving
+    if (moving && count) return
     // Streak density follows the visible area that carries wind data.
     let hits = 0
     const grid = 16
@@ -128,7 +130,6 @@ export function windFlow(header, buffer) {
     // anywhere on the globe: the long "teleport" lines seen while zooming.
     for (let i = wanted; i < count; i++) { len[i] = 0; age[i] = 1 << 30 }
     count = wanted
-    return true
   }
 
   let outLon = 0, outLat = 0
@@ -210,8 +211,8 @@ export function windFlow(header, buffer) {
     fresh = false
   }
 
-  function project() {
-    for (let i = 0; i < count; i++) {
+  function project(stride) {
+    for (let i = 0; i < count; i += stride) {
       for (let j = 0; j < len[i]; j++) {
         const slot = (head - j + TAIL) % TAIL, o = (i * TAIL + slot) * 3, n = i * TAIL + j
         const X = xyz[o], Y = xyz[o + 1], Z = xyz[o + 2]
@@ -222,7 +223,7 @@ export function windFlow(header, buffer) {
     }
   }
 
-  function strokeTails(g) {
+  function strokeTails(g, stride) {
     g.lineWidth = WIDTH
     g.lineCap = 'butt' // a draining streak repeats its point; round caps would leave dots
     for (let b = 0; b < BUCKETS; b++) {
@@ -231,7 +232,7 @@ export function windFlow(header, buffer) {
       if (j1 <= j0) continue
       g.strokeStyle = `rgba(${COLOR},${(ALPHA * (1 - b / BUCKETS)).toFixed(3)})`
       g.beginPath()
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < count; i += stride) {
         const top = Math.min(j1, len[i] - 1), base = i * TAIL
         let pen = false
         for (let j = j0; j <= top; j++) {
@@ -272,14 +273,19 @@ export function windFlow(header, buffer) {
     g.stroke()
   }
 
-  function surface() {
+  function surface(moving) {
     if (!canvas) {
       canvas = document.createElement('canvas')
       layer = canvas.getContext('2d')
     }
     dpr = globalThis.devicePixelRatio || 1
+    if (moving) dpr = Math.min(dpr, 1)
     const w = Math.round(width * dpr), h = Math.round(height * dpr)
-    if (canvas.width !== w || canvas.height !== h) {canvas.width = w; canvas.height = h}
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w
+      canvas.height = h
+      staticKey = ''
+    }
     layer.setTransform(dpr, 0, 0, dpr, 0, 0)
     return layer
   }
@@ -288,14 +294,14 @@ export function windFlow(header, buffer) {
     header,
     // ctx is the main 2D context in CSS pixels. The streaks are drawn on a private canvas
     // and copied with one drawImage, so any globalCompositeOperation on ctx applies to them as a whole.
-    draw(ctx, projection, {level = 850, date} = {}) {
+    draw(ctx, projection, {level = 850, date, moving = false} = {}) {
       const index = levels_hpa.indexOf(level)
       if (index < 0 || !date) return
       const hour = (+date - start) / 3600000
       sampler.setFrame(index, hour)
-      frame(projection)
+      frame(projection, moving)
       if (!width || !height) return
-      const g = surface()
+      const g = surface(moving)
       if (reducedMotion()) {
         const next = `${key} ${index} ${Math.round(hour * 10)}`
         if (next !== staticKey) {
@@ -306,12 +312,17 @@ export function windFlow(header, buffer) {
       } else {
         staticKey = ''
         const now = typeof performance === 'object' ? performance.now() : Date.now()
-        const steps = last ? Math.max(0.25, Math.min(3, (now - last) / (1000 / 60))) : 1
-        last = now
-        step(steps)
-        project()
+        const elapsed = now - last
+        // Reproject every frame with the camera. Advance the simulation less often during gestures.
+        if (!moving || !last || elapsed >= 30) {
+          const steps = last ? Math.max(0.25, Math.min(3, elapsed / (1000 / 60))) : 1
+          last = now
+          step(steps)
+        }
+        const stride = moving ? 3 : 1
+        project(stride)
         g.clearRect(0, 0, width, height)
-        strokeTails(g)
+        strokeTails(g, stride)
       }
       ctx.drawImage(canvas, 0, 0, width, height)
     },

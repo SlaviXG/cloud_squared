@@ -59,6 +59,12 @@ async function readJSON(url){
  return response.json()
 }
 const params=new URLSearchParams(location.search)
+const perf=import.meta.env.DEV && params.has('perf') ? window.cloud2Perf={
+ samples:[],record(section,start){
+  this.samples.push([section,performance.now()-start])
+  if(this.samples.length>=20000)this.samples.splice(0,1000)
+ }
+}:null
 const loader=document.querySelector('#loader')
 // Start the large wind download first. Its layers fade in when the grid is ready.
 const windBytes=readWind(windURL)
@@ -77,6 +83,7 @@ import versor from 'versor'
 
 import {countryIndex,coverageAt} from './country-coverage.js'
 import {smoothTrajectory} from './smooth.js'
+import {motionBands,motionProjector} from './motion-trails.js'
 import {parcelHeat} from './parcel-heat.js'
 import {countryLabels} from './country-labels.js'
 import {preparePlayback} from './playback.js'
@@ -85,30 +92,40 @@ import {terrain} from './terrain.js'
 import {windField,SPEED_STOPS} from './windfield.js'
 import {windFlow} from './windflow.js'
 import {fader,smooth,loadProgress} from './fade.js'
-let relief,wind,flow
+let relief,wind,flow,motionMap
 // Layers ease in and out instead of popping: shaded relief, wind speed per level, parcels per level.
 const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)')
 const ms=duration=>reducedMotion.matches?Math.min(120,duration):duration
 const reliefFade=fader(0), levelFades=[fader(0),fader(0)], windFades={850:fader(0),700:fader(0)}
-const fades=()=>[reliefFade,...levelFades,windFades[850],windFades[700]]
-// One shared frame loop for fades and the moving streaks. It stops when nothing changes.
-let ticking=0
+const fades=[reliefFade,...levelFades,windFades[850],windFades[700]]
+// Camera, playback and the wind animation share one render per animation frame.
+let ticking=0, baseDirty=true, overlayDirty=true, reliefAlpha=-1
 function animate(){
  if(!ticking)ticking=requestAnimationFrame(loop)
 }
 function loop(now){
  ticking=0
  if(document.hidden)return
- const reliefBusy=reliefFade.busy(now)
- const busy=reliefBusy || fades().some(f=>f.busy(now))
- // Playback and camera motion draw their own frames.
- if(!frame && !motion){
-  if(reliefBusy)paint()
-  else if(busy || windShown())draw()
+ motion?.tick(now)
+ updatePlayback(now)
+ const lowDetail=now<cameraIdleAt
+ if(moving!==lowDetail){
+  moving=lowDetail
+  resizeSurfaces()
+  baseDirty=true
  }
- if(busy || windShown())animate()
+ if(baseDirty || reliefAlpha!==reliefFade.at(now)){
+  paint(now)
+  overlayDirty=true
+ }
+ const showWind=windShown()
+ if(overlayDirty || showWind){
+  render(now,showWind)
+  overlayDirty=fades.some(fade=>fade.busy(now))
+ }
+ if(overlayDirty || showWind || motion || playbackStart!==null || lowDetail)animate()
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)animate()})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 // The global wind grid ships gzipped. Decompress unless the server already did.
 // Read it as a stream so the loader can show real progress when the size is known.
 async function readWind(url){
@@ -151,7 +168,12 @@ function loaded(){
  loader.classList.add('done')
  setTimeout(()=>loader.remove(),900)
 }
-terrain().then(render=>{relief=render;reliefFade.set(1,performance.now(),ms(900));refresh();animate()}).catch(console.warn)
+terrain().then(render=>{relief=render;reliefFade.set(1,performance.now(),ms(900));refresh()}).catch(console.warn)
+// The bundled 1:110m features keep the moving map recognisable at lower tessellation cost.
+Promise.all(['/land.geojson','/borders.geojson'].map(readJSON)).then(([land,borders])=>{
+ motionMap={land,borders}
+ if(moving)refresh()
+}).catch(()=>{}) // the full country geometry also works in motion
 const timeline=document.querySelector('.timeline')
 const prev=document.querySelector('#prev'), next=document.querySelector('#next')
 const forwardButton=document.querySelector('#forward'), backwardButton=document.querySelector('#backward')
@@ -290,18 +312,33 @@ function home(){
  return [-6,-41.8,0]
 }
 const projection=geoOrthographic().precision(.4)
-const mapPath=geoPath(projection,b), trailPath=geoPath(projection,c), overPath=geoPath(projection,o)
+const mapPath=geoPath(projection,b), trailPath=geoPath(projection,c)
+const shapePath=geoPath(projection)
 const grid=geoGraticule10()
 const pointers=new Map()
-let frame, pending, min, normal, max, center
-let motion
+const CAMERA_IDLE_MS=150
+let min,normal,max,center
+let motion,moving=false,cameraIdleAt=0,playbackStart=null,mapRevision=0
+function resizeSurfaces(){
+ const d=moving?Math.min(devicePixelRatio,1):devicePixelRatio
+ const width=Math.floor(innerWidth*d), height=Math.floor(innerHeight*d)
+ for(const ctx of [b,c,o]){
+  if(ctx.canvas.width!==width || ctx.canvas.height!==height){
+   ctx.canvas.width=width
+   ctx.canvas.height=height
+  }
+  ctx.setTransform(d,0,0,d,0,0)
+ }
+ projection.precision(moving?1.5:.4)
+}
 function resize(recenter=false){
  cancelMotion()
- const w=innerWidth,h=innerHeight,d=devicePixelRatio
+ const w=innerWidth,h=innerHeight
  if(recenter)projection.rotate(home())
  const fraction=normal && !recenter ? (projection.scale()-min)/(max-min) : null
- base.width=canvas.width=over.width=w*d;base.height=canvas.height=over.height=h*d
- b.scale(d,d);c.scale(d,d);o.scale(d,d)
+ cameraIdleAt=0
+ moving=false
+ resizeSurfaces()
  const compact=w<=740 && h>510
  const height=compact?Math.max(160,h-290):h
  center=[w*.5,compact?165+height/2:h*.46]
@@ -312,49 +349,103 @@ function resize(recenter=false){
  max=normal*1.25
  const target=fraction===null?normal:min+fraction*(max-min)
  projection.translate(center).scale(Math.max(min,Math.min(max,target)))
- paint()
+ windLegend()
+ refresh()
 }
 function visible(point){
  return geoDistance(projection.invert(center),point)<Math.PI/2
 }
-function paint(){
- pending=null
+function paint(now){
+ const started=perf && performance.now()
+ baseDirty=false
+ mapRevision++
+ reliefAlpha=reliefFade.at(now)
  const r=projection.scale()
  b.clearRect(0,0,innerWidth,innerHeight)
  b.beginPath();b.arc(...center,r,0,Math.PI*2)
  b.fillStyle='#081d30';b.shadowColor='#4bb2ef80';b.shadowBlur=20;b.fill();b.shadowBlur=0
- b.strokeStyle='#75b9d6';b.stroke()
- b.beginPath();mapPath(countries);b.fillStyle='#213e4b';b.fill()
+ b.strokeStyle='#75b9d6';b.lineWidth=.85;b.stroke()
+ const shapes=moving ? motionMap : null
+ const borders=new Path2D()
+ shapePath.context(borders)(shapes?.land ?? countries)
+ b.fillStyle='#213e4b';b.fill(borders)
+ if(shapes)shapePath(shapes.borders)
+ perf?.record('countries',started)
+ const reliefStarted=perf && performance.now()
  if(relief){
-  b.globalAlpha=reliefFade.at(performance.now())
-  relief(b,projection,versor.cartesian,historical)
+  b.globalAlpha=reliefAlpha
+  relief(b,projection,versor.cartesian,historical,moving?1:Infinity)
   b.globalAlpha=1
  }
- b.strokeStyle='#496878';b.lineWidth=.85;b.stroke()
+ perf?.record('relief',reliefStarted)
+ const detailsStarted=perf && performance.now()
+ b.strokeStyle='#496878';b.lineWidth=.85;b.stroke(borders)
  b.beginPath();mapPath(grid);b.strokeStyle='#b4dfff12';b.stroke()
  const shade=b.createRadialGradient(...center,r*.65,...center,r)
  shade.addColorStop(0,'#00000000');shade.addColorStop(.93,'#00091555');shade.addColorStop(1,'#78c9ff52')
  b.beginPath();b.arc(...center,r,0,Math.PI*2);b.fillStyle=shade;b.fill()
- const origin=playback.origin
- const labelObstacles=['header','nav','footer'].map(selector=>document.querySelector(selector).getBoundingClientRect())
- o.clearRect(0,0,innerWidth,innerHeight)
- if(windShown()){
-  o.beginPath();overPath(countries);o.strokeStyle='#c9e6f2a0';o.lineWidth=.7;o.stroke()
+ const showWind=windShown()
+ if(showWind){
+  o.clearRect(0,0,innerWidth,innerHeight)
+  o.strokeStyle='#c9e6f2a0';o.lineWidth=.7;o.stroke(borders)
  }
- countryLabels(windShown()?o:b,projection,normal,origin?[origin.lon_deg,origin.lat_deg]:null,labelObstacles)
- windLegend()
- draw()
+ if(!moving){
+  const origin=playback.origin
+  const obstacles=['header','nav','footer'].map(selector=>document.querySelector(selector).getBoundingClientRect())
+  countryLabels(showWind?o:b,projection,normal,origin?[origin.lon_deg,origin.lat_deg]:null,obstacles)
+ }
+ perf?.record('map details',detailsStarted)
+ perf?.record('paint',started)
 }
 function refresh(){
- if(!pending)pending=requestAnimationFrame(paint)
+ baseDirty=true
+ animate()
 }
 function draw(){
- const now=performance.now()
- checks.forEach((check,j)=>levelFades[j].set(check.checked && !check.disabled?1:0,now,ms(420)))
- for(const level of [850,700])windFades[level].set(windShown() && windLevel()===level?1:0,now,ms(1100))
- if(fades().some(f=>f.busy(now)))animate()
- c.clearRect(0,0,innerWidth,innerHeight)
- const time=playhead ?? playback.minutes[+slider.value] ?? 0
+ overlayDirty=true
+ animate()
+}
+let trailFrame
+function trailsFor(run,n,fraction){
+ if(trailFrame?.playback!==playback || trailFrame.n!==n || trailFrame.fraction!==fraction){
+  trailFrame={playback,n,fraction,runs:new Map()}
+ }
+ if(trailFrame.runs.has(run))return trailFrame.runs.get(run)
+ const stepMinutes=(playback.minutes[1]-playback.minutes[0])||10
+ const tailSteps=Math.max(1,Math.round(TAIL_MINUTES/stepMinutes))
+ const bands=[[],...TAIL_BANDS.map(()=>[])]
+ const heads=[]
+ for(const {points} of run.trajectories){
+  if(!points.length)continue
+  // Prepare the display curve once per trajectory and slice it only when playback changes.
+  if(!pathCoordinates.has(points))pathCoordinates.set(points,smoothTrajectory(points.map(p=>[p.lon_deg,p.lat_deg])))
+  const curve=pathCoordinates.get(points)
+  const {coordinates,head}=curve.upTo(n,fraction)
+  if(head)heads.push(head)
+  bands[0].push(coordinates)
+  TAIL_BANDS.forEach((share,i)=>{
+   const keep=Math.max(2,Math.round(tailSteps*share*curve.samples)+1)
+   bands[i+1].push(coordinates.slice(-keep))
+  })
+ }
+ const trails={heads,dense:bands[0].length>40,full:bands.map(coordinates=>({type:'MultiLineString',coordinates}))}
+ trailFrame.runs.set(run,trails)
+ return trails
+}
+function settledTrailPaths(trails){
+ if(trails.mapRevision!==mapRevision){
+  trails.mapRevision=mapRevision
+  trails.projected=trails.full.map(band=>{
+   const path=new Path2D()
+   shapePath.context(path)(band)
+   return path
+  })
+ }
+ return trails.projected
+}
+let readout
+function updateReadout(time){
+ if(readout?.playback===playback && readout.time===time)return readout
  const {index:n,fraction}=playback.positionAt(time)
  const forward=runs[0].direction==='forward'
  const stamp=playback.stamps.length
@@ -370,8 +461,21 @@ function draw(){
  slider.setAttribute('aria-valuetext',elapsed)
  prev.disabled=time===0
  next.disabled=n===playback.last
+ readout={playback,time,n,fraction,forward,origin,stamp}
+ return readout
+}
+function render(now,showWind){
+ const started=perf && performance.now()
+ const activeLevel=windLevel()
+ checks.forEach((check,j)=>levelFades[j].set(check.checked && !check.disabled?1:0,now,ms(420)))
+ for(const level of [850,700])windFades[level].set(showWind && activeLevel===level?1:0,now,ms(1100))
+ c.clearRect(0,0,innerWidth,innerHeight)
+ const time=playhead ?? playback.minutes[+slider.value] ?? 0
+ const {n,fraction,forward,origin,stamp}=updateReadout(time)
  if(!playback.origin){
-  c.drawImage(base,0,0,innerWidth,innerHeight);return
+  c.drawImage(base,0,0,innerWidth,innerHeight)
+  perf?.record('draw',started)
+  return
  }
  // Parcels grow in from the release point over the first stretch of the run.
  const ramp=closeView()?10:120
@@ -379,9 +483,10 @@ function draw(){
  // Trails: a faint full path shows the corridor, a bright fading tail over the last
  // TAIL_MINUTES shows motion, and additive blending makes dense flow glow instead of
  // piling into a solid block. One path per level and band keeps this to a few strokes.
+ const trailsStarted=perf && performance.now()
  if(time>0){
-  const stepMinutes=(playback.minutes[1]-playback.minutes[0])||10
-  const tailSteps=Math.max(1,Math.round(TAIL_MINUTES/stepMinutes))
+  const facing=projection.invert(center)
+  const projectMotion=moving && motionProjector(c,projection,trailPath)
   c.save()
   c.globalCompositeOperation='lighter'
   c.lineJoin=c.lineCap='round'
@@ -390,32 +495,33 @@ function draw(){
    const shown=levelFades[j].at(now)
    if(shown<=.002)return
    c.strokeStyle=c.fillStyle=checks[j].parentElement.style.color
-   const curves=[]
-   for(const {points} of run.trajectories){
-    if(!points.length)continue
-    // Smooth display curve through the stored points. The head follows the same curve.
-    if(!pathCoordinates.has(points))pathCoordinates.set(points,smoothTrajectory(points.map(p=>[p.lon_deg,p.lat_deg])))
-    const curve=pathCoordinates.get(points)
-    curves.push({...curve.upTo(n,fraction),samples:curve.samples})
-   }
-   const dense=curves.length>40
-   c.beginPath()
-   for(const {coordinates} of curves)trailPath({type:'LineString',coordinates})
-   c.globalAlpha=(dense?.14:.3)*shown;c.lineWidth=1.1;c.stroke()
-   for(const share of TAIL_BANDS){
-    c.beginPath()
-    for(const {coordinates,samples} of curves){
-     const keep=Math.max(2,Math.round(tailSteps*share*samples)+1)
-     trailPath({type:'LineString',coordinates:coordinates.slice(-keep)})
+   const trails=trailsFor(run,n,fraction)
+   const {heads,dense,full}=trails
+   const quick=projectMotion && dense
+   const settled=!moving && playbackStart===null
+   let paths=full
+   if(quick)paths=trails.coarse??=motionBands(full)
+   else if(settled)paths=settledTrailPaths(trails)
+   const trace=quick ? projectMotion : trailPath
+   const corridorAlpha=dense?.14:.3, tailAlpha=dense?.24:.32, tailWidth=dense?1.7:1.9
+   for(let i=0;i<paths.length;i++){
+    c.globalAlpha=(i===0?corridorAlpha:tailAlpha)*shown
+    c.lineWidth=i===0?1.1:tailWidth
+    if(settled)c.stroke(paths[i])
+    else{
+     c.beginPath()
+     trace(paths[i])
+     c.stroke()
     }
-    c.globalAlpha=(dense?.24:.32)*shown;c.lineWidth=dense?1.7:1.9;c.stroke()
+   }
+   const projectedHeads=[]
+   for(const head of heads){
+    if(geoDistance(facing,head)<Math.PI/2)projectedHeads.push(projection(head))
    }
    const size=(dense?2.6:3)*(.45+.55*release)
    for(const [radius,alpha] of [[size*2.6,.12],[size,.95]]){
     c.beginPath()
-    for(const {head} of curves){
-     if(!head || !visible(head))continue
-     const [hx,hy]=projection(head)
+    for(const [hx,hy] of projectedHeads){
      c.moveTo(hx+radius,hy);c.arc(hx,hy,radius,0,Math.PI*2)
     }
     c.globalAlpha=alpha*shown;c.fill()
@@ -423,6 +529,7 @@ function draw(){
   })
   c.restore()
  }
+ perf?.record('trails',trailsStarted)
  const start=[playback.origin.lon_deg,playback.origin.lat_deg]
  // Mask the combined trails and heads so overlapping parcels fade as one.
  // Keep a clear core around the marker even when scrubbing or rotating.
@@ -448,19 +555,23 @@ function draw(){
  c.globalCompositeOperation='destination-over'
  if(!historical)drawHeat(n)
  const windAlpha=[850,700].map(level=>windFades[level].at(now))
+ const windStarted=perf && performance.now()
  if(wind && Math.max(...windAlpha)>.002){
   // Under destination-over, earlier layers stay on top: streaks, borders, then speed colours.
   // The streaks follow the visible level; the speed colours crossfade between levels.
   c.globalAlpha=Math.min(1,windAlpha[0]+windAlpha[1])
-  flow?.draw(c,projection,{level:windLevel(),date:stamp})
+  const flowStarted=perf && performance.now()
+  flow?.draw(c,projection,{level:activeLevel,date:stamp,moving})
+  perf?.record('streaks',flowStarted)
   c.globalAlpha=1
-  if(windShown())c.drawImage(over,0,0,innerWidth,innerHeight)
+  if(showWind)c.drawImage(over,0,0,innerWidth,innerHeight)
   // The outgoing level sits under the incoming one. Lift it a little so the crossfade does not dip.
-  const [top,under]=windLevel()===850?[0,1]:[1,0]
+  const [top,under]=activeLevel===850?[0,1]:[1,0]
   const layers=[[top,windAlpha[top]],[under,Math.min(1,windAlpha[under]*(1+windAlpha[top]))]]
   for(const [i,opacity] of layers)if(opacity>.002)
-   wind.draw(c,projection,versor.cartesian,{level:[850,700][i],date:stamp,opacity})
+   wind.draw(c,projection,versor.cartesian,{level:[850,700][i],date:stamp,opacity,maxDpr:moving?1:Infinity})
  }
+ perf?.record('wind and streaks',windStarted)
  c.drawImage(base,0,0,innerWidth,innerHeight)
  c.restore()
  if(!historical && forward && !document.body.classList.contains('lab-open'))paintSelection?.(c)
@@ -468,27 +579,39 @@ function draw(){
   c.fillStyle='white';c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.fill()
   c.font='bold 13px system-ui';c.fillText(origin,x+10,y+(closeView()?19:4))
  }
+ perf?.record('draw',started)
 }
 
 // Keep the grabbed geographical point under the pointer as the sphere rotates.
 function move(from,to,factor=1,redraw=true){
- const rotation=versor(projection.rotate())
- const anchor=versor.cartesian(projection.invert(from))
  const radius=projection.scale()
- projection.scale(Math.max(min,Math.min(max,radius*factor)))
- if(Math.hypot(from[0]-center[0],from[1]-center[1])<=radius &&
-    Math.hypot(to[0]-center[0],to[1]-center[1])<=projection.scale()){
+ const next=Math.max(min,Math.min(max,radius*factor))
+ const turn=(next!==radius || from[0]!==to[0] || from[1]!==to[1]) &&
+  Math.hypot(from[0]-center[0],from[1]-center[1])<=radius &&
+  Math.hypot(to[0]-center[0],to[1]-center[1])<=next
+ if(!turn && next===radius)return
+ const anchor=turn && versor.cartesian(projection.invert(from))
+ if(next!==radius)projection.scale(next)
+ if(turn){
+  const rotation=versor(projection.rotate())
   const target=versor.cartesian(projection.invert(to))
   projection.rotate(versor.rotation(versor.multiply(rotation,versor.delta(anchor,target))))
  }
- if(redraw)refresh()
+ if(redraw){
+  cameraChanged(performance.now())
+  animate()
+ }
+}
+
+function cameraChanged(now){
+ cameraIdleAt=now+CAMERA_IDLE_MS
+ baseDirty=true
+}
+function cancelMotion(){
+ motion=null
 }
 
 // Interpolate in log space so the apparent speed is independent of scale.
-function cancelMotion(){
- if(motion)cancelAnimationFrame(motion.id)
- motion=null
-}
 function zoom(at,factor,keyDirection=0){
  const current=projection.scale()
  // Reverse immediately when the user changes direction mid-animation.
@@ -498,37 +621,35 @@ function zoom(at,factor,keyDirection=0){
  const active=motion?.type==='zoom'
  if(!active){
   cancelMotion()
-  motion={type:'zoom',last:performance.now(),velocity:0}
+  motion={type:'zoom',last:performance.now(),velocity:0,tick:updateZoom}
  }
  if(remaining*(factor-1)<0)motion.velocity=0
  Object.assign(motion,{target,at,keyboard:!!keyDirection,held:keyDirection,started:performance.now()})
- if(active)return
- function tick(now){
-  const dt=Math.max(0,Math.min(50,now-motion.last))
-  motion.last=now
-  const r=projection.scale()
-  // Advance a held key every frame, independently of OS key-repeat timing.
-  if(motion.held && now-motion.started>150){
-   motion.target=Math.max(min,Math.min(max,motion.target*Math.exp(motion.held*dt*.00085)))
-  }
-  const gap=Math.log(motion.target/r)
-  const done=Math.abs(gap)*r<.25
-  let change=gap*(1-Math.exp(-dt/85))
-  if(motion.keyboard){
-   // Critically damped motion in log scale preserves speed across successive taps.
-   const rate=1/72, decay=Math.exp(-rate*dt)
-   const slope=motion.velocity-rate*gap
-   change=gap-(gap-slope*dt)*decay
-   motion.velocity=(motion.velocity-rate*slope*dt)*decay
-  }
-  const next=done?motion.target:r*Math.exp(change)
-  move(motion.at,motion.at,next/r,false)
-  if(done)projection.scale(motion.target)
-  paint()
-  if(done)motion=null
-  else motion.id=requestAnimationFrame(tick)
+ animate()
+}
+function updateZoom(now){
+ const dt=Math.max(0,Math.min(50,now-motion.last))
+ motion.last=now
+ const r=projection.scale()
+ // Advance a held key every frame, independently of OS key-repeat timing.
+ if(motion.held && now-motion.started>150){
+  motion.target=Math.max(min,Math.min(max,motion.target*Math.exp(motion.held*dt*.00085)))
  }
- motion.id=requestAnimationFrame(tick)
+ const gap=Math.log(motion.target/r)
+ const done=Math.abs(gap)*r<.25
+ let change=gap*(1-Math.exp(-dt/85))
+ if(motion.keyboard){
+  // Critically damped motion in log scale preserves speed across successive taps.
+  const rate=1/72, decay=Math.exp(-rate*dt)
+  const slope=motion.velocity-rate*gap
+  change=gap-(gap-slope*dt)*decay
+  motion.velocity=(motion.velocity-rate*slope*dt)*decay
+ }
+ const next=done?motion.target:r*Math.exp(change)
+ move(motion.at,motion.at,next/r,false)
+ if(done)projection.scale(motion.target)
+ if(projection.scale()!==r)cameraChanged(now)
+ if(done)motion=null
 }
 function fly(target,rotation){
  cancelMotion()
@@ -539,11 +660,12 @@ function fly(target,rotation){
   const t=Math.min(1,Math.max(0,(now-start)/duration))
   const u=t*t*(3-2*t)
   projection.scale(t===1?target:r*Math.pow(target/r,u)).rotate(t===1?rotation:turn(u))
-  paint()
+  if(duration>1)cameraChanged(now)
+  else baseDirty=true
   if(t===1)motion=null
-  else motion.id=requestAnimationFrame(tick)
  }
- motion={target,type:'fly',id:requestAnimationFrame(tick)}
+ motion={target,type:'fly',tick}
+ animate()
 }
 function gesture(){
  const [a,b]=pointers.values()
@@ -619,26 +741,26 @@ function playing(active){
  button.title=action+' (Space)'
 }
 function stop(){
- cancelAnimationFrame(frame)
- frame=null
+ playbackStart=null
  playing(false)
 }
+function updatePlayback(now){
+ if(playbackStart===null)return
+ const end=playback.minutes[playback.last]
+ const msPerMinute=closeView()?80:5
+ playhead=Math.max(0,Math.min(end,(now-playbackStart)/msPerMinute))
+ slider.value=playback.positionAt(playhead).index
+ overlayDirty=true
+ if(playhead===end){playhead=null;stop()}
+}
 function togglePlayback(){
- if(frame)return stop()
+ if(playbackStart!==null)return stop()
  if(!playback.last)return
  if(+slider.value===playback.last){slider.value=0;playhead=null}
  const msPerMinute=closeView()?80:5
- const end=playback.minutes[playback.last]
- const start=performance.now()-(playhead ?? playback.minutes[+slider.value])*msPerMinute
+ playbackStart=performance.now()-(playhead ?? playback.minutes[+slider.value])*msPerMinute
  playing(true)
- function tick(){
-  playhead=Math.min(end,(performance.now()-start)/msPerMinute)
-  slider.value=playback.positionAt(playhead).index
-  draw()
-  if(playhead===end){playhead=null;stop()}
-  else frame=requestAnimationFrame(tick)
- }
- tick()
+ draw()
 }
 button.onclick=togglePlayback
 // Space and the arrows are the player controls everywhere except while typing.
@@ -709,8 +831,8 @@ else loaded()
 windBytes.then(async buffer=>{
  wind=await windField(windHeader,buffer)
  flow=windFlow(windHeader,buffer)
+ windLegend()
  refresh()
- animate()
 }).catch(console.warn).finally(()=>{if(!loader.classList.contains('done'))loaded()})
 // Ask Claude: it proposes specs, the local solver runs them, the globe replays them.
 if(import.meta.env.DEV){
@@ -737,7 +859,7 @@ if(location.protocol==='file:'){
   if(historical)return
   checks.forEach((check,i)=>{check.checked=syntheticLayers[i]})
   selectDirection(true)
-  paint()
+  refresh()
   togglePlayback()
  }})
  draw()

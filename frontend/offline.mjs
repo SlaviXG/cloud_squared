@@ -16,6 +16,8 @@ const dataUrl = async (file, type) =>
 
 const script = asset('.js').code
   .replaceAll('/countries.geojson', await dataUrl('countries.geojson', 'application/json'))
+  .replaceAll('/land.geojson', await dataUrl('land.geojson', 'application/json'))
+  .replaceAll('/borders.geojson', await dataUrl('borders.geojson', 'application/json'))
   .replaceAll('/relief.jpg', await dataUrl('relief.jpg', 'image/jpeg'))
   .replaceAll(/<\/script/gi, '<\\/script')
 const html = asset('.html').source

@@ -60,9 +60,9 @@ export async function terrain() {
   gl.generateMipmap(gl.TEXTURE_2D)
   const axes=gl.getUniformLocation(program,'axes'),globe=gl.getUniformLocation(program,'globe')
   const detail=gl.getUniformLocation(program,'detail')
-  return (ctx,projection,cartesian,regional=false)=>{
+  return (ctx,projection,cartesian,regional=false,maxDpr=Infinity)=>{
     const [x,y]=projection.translate(),r=projection.scale()
-    const d=Math.min(devicePixelRatio,regional ? 2 : 1.5)
+    const d=Math.min(devicePixelRatio,regional ? 2 : 1.5,maxDpr)
     const w=Math.round(innerWidth*d),h=Math.round(innerHeight*d)
     if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;gl.viewport(0,0,w,h)}
     const unit=(dx,dy)=>cartesian(projection.invert([x+dx*r,y+dy*r]))

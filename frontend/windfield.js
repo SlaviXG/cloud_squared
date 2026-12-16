@@ -78,6 +78,7 @@ export async function windField(header, buffer) {
     [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, key, value)
   const at = name => gl.getUniformLocation(program, name)
+  const axes = at('axes'), globe = at('globe'), frame = at('frame'), alpha = at('opacity')
   gl.uniform4f(at('bounds'), header.west, header.south, header.east, header.north)
   // RG8_SNORM returns value/127, so scale back to m/s.
   gl.uniform1f(at('scale'), 127 * header.scale_ms)
@@ -92,21 +93,21 @@ export async function windField(header, buffer) {
     hourAt(date) {
       return Math.max(0, Math.min(last, (date - start) / 3600000))
     },
-    draw(ctx, projection, cartesian, {level = 850, date, opacity = 1}) {
+    draw(ctx, projection, cartesian, {level = 850, date, opacity = 1, maxDpr = Infinity}) {
       const index = levels_hpa.indexOf(level)
       if (index < 0 || !date) return
       const hour = this.hourAt(date)
       const lo = Math.floor(hour), hi = Math.min(last, lo + 1)
       const [x, y] = projection.translate(), r = projection.scale()
-      const d = Math.min(devicePixelRatio, 1.5)
+      const d = Math.min(devicePixelRatio, 1.5, maxDpr)
       const w = Math.round(innerWidth * d), h = Math.round(innerHeight * d)
       if (layer.width !== w || layer.height !== h) {layer.width = w; layer.height = h; gl.viewport(0, 0, w, h)}
       const unit = (dx, dy) => cartesian(projection.invert([x + dx * r, y + dy * r]))
-      gl.uniformMatrix3fv(at('axes'), false, [...unit(1, 0), ...unit(0, -1), ...unit(0, 0)])
-      gl.uniform3f(at('globe'), x * d, h - y * d, r * d)
+      gl.uniformMatrix3fv(axes, false, [...unit(1, 0), ...unit(0, -1), ...unit(0, 0)])
+      gl.uniform3f(globe, x * d, h - y * d, r * d)
       const layerBase = index * times_utc.length
-      gl.uniform3f(at('frame'), layerBase + lo, layerBase + hi, hour - lo)
-      gl.uniform1f(at('opacity'), opacity)
+      gl.uniform3f(frame, layerBase + lo, layerBase + hi, hour - lo)
+      gl.uniform1f(alpha, opacity)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
