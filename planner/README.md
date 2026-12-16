@@ -4,7 +4,7 @@ The planner turns a plain-language question into `ExperimentSpec` objects with o
 
 ## Setup
 
-1. Confirm that the owner's Anthropic credits cover this usage before enabling it. The owner allows $0 out of pocket.
+1. Calls go to the Anthropic API under your own key and are billed to your account. Each question is one short tool call; the default model is Sonnet.
 2. Put the key in the environment or a repo-root `.env`, which Git ignores:
 
    ```sh

@@ -5,7 +5,7 @@
 [Cloud2-project-brief.md](Cloud2-project-brief.md) is the master brief, with the architecture and acceptance checks in section 4. [RESEARCH.md](RESEARCH.md) records the scientific decisions and sources. [AGENTS.md](AGENTS.md) applies to all coding contributors. Continue from the current workspace and check the Git state before changing files.
 
 - **Submission on 16 December 2026, London time.** The second build sprint runs 14:00–16:00. Freeze at 16:00 and submit the GitHub repo and a two-minute demo by 16:30.
-- **Budget.** The owner allows $0 out of pocket. Local work is available now. The owner reported Anthropic credits and saw Modal credits on the dashboard. Their current eligibility and coverage need owner verification under the brief before remote compute or model API calls. Store credentials outside Git.
+- **Costs.** Local work is free. Modal and the Anthropic API bill the account that runs them; the hackathon build used sponsored credits. Store credentials outside Git.
 - **Git.** The remote is [SlaviXG/cloud_squared](https://github.com/SlaviXG/cloud_squared). The project now has its own `.git` tracking `origin/main`, and pushes work from this session. The former external metadata at `/tmp/cloud-squared-git.04h73K` is a stale backup.
 
 ## What runs locally

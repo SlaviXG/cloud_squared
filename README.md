@@ -122,9 +122,11 @@ At the time of writing, 47 Python tests and 33 JavaScript tests pass.
 | [tests/](tests/) | Python and Node test suites |
 | [docs/](docs/ROADMAP.md) | Roadmap and screenshots |
 
-## Cost policy and data attribution
+## Costs, licence and data attribution
 
-The owner allows **$0.00 out of pocket** on every service. Remote compute and model APIs run only on sponsored credits, and only after the owner has confirmed the coverage. Cloud execution is off by default and has strict per-run limits. See the financial-safety section of the [project brief](Cloud2-project-brief.md). Keys and billing records stay out of Git.
+**Costs.** Everything runs locally for free. Modal and the Anthropic API are optional and are billed to whoever runs them, under their own accounts and limits. The dev server sends experiments to Modal when the `cloud-squared` app is deployed under your Modal account, and falls back to the local solver otherwise. Set `CLOUD2_CLOUD_EXECUTION=0` to keep every run local. The Modal function has fixed guardrails: 1 CPU, 4 GiB, a 120 s timeout, no retries and at most 8 containers. Keep keys in a git-ignored `.env`. The hackathon build ran on sponsored credits.
+
+**Licence.** [Apache License 2.0](LICENSE).
 
 Contains modified Copernicus Climate Change Service information (2024). The winds come from [ERA5](https://doi.org/10.24381/cds.bd0915c6) via [Google Research ARCO-ERA5](https://github.com/google-research/arco-era5). Neither the European Commission nor ECMWF is responsible for any use of this information.
 
@@ -132,5 +134,5 @@ Contains modified Copernicus Climate Change Service information (2024). The wind
 
 - [docs/ROADMAP.md](docs/ROADMAP.md): plans from today's version to the full vision
 - [RESEARCH.md](RESEARCH.md): scientific decisions and sources
-- [Cloud2-project-brief.md](Cloud2-project-brief.md): the master brief, including architecture, benchmarks and the pitch
+- [Cloud2-project-brief.md](Cloud2-project-brief.md): the hackathon planning brief, including architecture, benchmarks and the pitch
 - [HANDOFF.md](HANDOFF.md) and [AGENTS.md](AGENTS.md): instructions for contributors and coding agents

@@ -36,7 +36,7 @@ Cloud² should make atmospheric transport questions quick to ask, honest to answ
 
 - **More events.** Cover wildfire smoke, volcanic ash pathways and other dust outbreaks, each with its own data provenance and stated limits.
 - **Global transport.** Support any source and receptor on Earth, with robust date-line and polar handling, staged data and managed output.
-- **Performance targets.** Aim for a million parcels in one batch, ensemble fan-outs that finish in seconds on credit-only CPU workers, and a 60 FPS globe with far larger parcel counts. Each part gets its own benchmark (solver, transfer, rendering). None of these is demonstrated yet; today's 60 FPS holds for 450 parcels.
+- **Performance targets.** Aim for a million parcels in one batch, ensemble fan-outs that finish in seconds on small CPU workers, and a 60 FPS globe with far larger parcel counts. Each part gets its own benchmark (solver, transfer, rendering). None of these is demonstrated yet; today's 60 FPS holds for 450 parcels.
 - **An instrument for analysts.** One globe-centred screen to ask, plan, run, compare and conclude, where every claim traces back to a spec, a dataset and a computed result.
 
-The boundaries stay fixed throughout. Models propose and interpret, and the solver computes. Synthetic runs carry a label. Owner-confirmed credits pay for remote compute, with nothing out of pocket. See the [project brief](../Cloud2-project-brief.md) and [research notes](../RESEARCH.md).
+The boundaries stay fixed throughout. Models propose and interpret, and the solver computes. Synthetic runs carry a label. Remote compute stays optional, with fixed per-run limits and a local fallback. See the [project brief](../Cloud2-project-brief.md) and [research notes](../RESEARCH.md).

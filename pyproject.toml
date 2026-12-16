@@ -2,6 +2,7 @@
 name = "cloud-squared"
 version = "0.1.0"
 requires-python = ">=3.11"
+license = "Apache-2.0"
 dependencies = [
     "numpy>=1.26",
     "jsonschema[format-nongpl]>=4.20",

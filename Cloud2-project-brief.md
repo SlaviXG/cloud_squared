@@ -4,6 +4,8 @@
 >
 > An interactive atmospheric research laboratory: validated particle transport, cinematic geographical visualisation, and scalable scientific experimentation on Modal.
 
+> **Historical document.** This is the planning brief written during the 16 December 2026 hackathon. Its budget rules and owner approvals applied to that event only. For running Cloud² yourself, see the [README](README.md): costs from Modal or model APIs fall on your own accounts.
+
 **Updated master project brief · 16 December 2026 · Imperial AI Agents Buildathon · credits-only execution policy**
 
 This document consolidates the original `ride-home.txt` idea and the subsequent conversation, using the most recent decisions where the direction changed. It is intended as the shared brief for the project lead, coding agents, and eventual demo. This revision merges the supplied project brief, `RESEARCH.md`, and the latest conversation. It separates reported implementation progress from proposed features. The dashboard reported $130 of credits and Starter; the actual saved billing limits, credit validity, track, full historical data coverage and remote performance are not independently confirmed. Billing documentation and the Clean Energy Wire energy report were checked for this revision; other earlier scientific claims retain their stated verification caveats.
