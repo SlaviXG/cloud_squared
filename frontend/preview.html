@@ -201,10 +201,12 @@ function resize(recenter=false){
  const height=compact?Math.max(160,h-290):h
  center=[w*.5,compact?165+height/2:h*.46]
  min=Math.min(w*.46,compact?height*.48:h*.36)
- const scale=historical?Math.min(w/1.7,height/1.25):Math.min(w/21,height/31.5)
- normal=scale*180/Math.PI
- max=normal*1.25
- projection.translate(center).scale(fraction===null?normal:Math.min(max,min+fraction*(max-min)))
+ const scale=historical?Math.min(w/2.4,height/1.75):Math.min(w/21,height/31.5)
+ normal=Math.max(min,scale*180/Math.PI)
+ const closeUp=Math.min(w/1.7,height/1.25)*180/Math.PI
+ max=Math.max(normal,historical?closeUp:normal*1.25)
+ const target=fraction===null?normal:min+fraction*(max-min)
+ projection.translate(center).scale(Math.max(min,Math.min(max,target)))
  paint()
 }
 function visible(point){
