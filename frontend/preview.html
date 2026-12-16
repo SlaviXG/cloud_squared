@@ -609,11 +609,25 @@ function togglePlayback(){
  tick()
 }
 button.onclick=togglePlayback
+// Space and the arrows are the player controls everywhere except while typing.
+// Text fields keep them, but focused buttons and checkboxes do not, so Space
+// never presses whichever control was clicked last.
+const typing=target=>!!target.closest?.('textarea,select,[contenteditable],input:not([type=range]):not([type=checkbox]):not([type=button])')
 window.addEventListener('keydown',e=>{
- if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return
- if(e.target.closest('button,input[type=checkbox],textarea,[contenteditable]'))return
+ if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented||typing(e.target))return
  e.preventDefault()
  if(!e.repeat)togglePlayback()
+},true)
+// Buttons activate on Space keyup, so swallow that too.
+window.addEventListener('keyup',e=>{
+ if(e.code==='Space' && !typing(e.target))e.preventDefault()
+},true)
+// A mouse click should not leave a control focused or outlined. Keyboard focus is untouched.
+document.addEventListener('pointerup',e=>{
+ if(e.pointerType==='mouse' || e.pointerType==='touch'){
+  const control=e.target.closest?.('button,input[type=checkbox],input[type=range],label')
+  if(control)requestAnimationFrame(()=>document.activeElement?.matches?.('button,input[type=checkbox],input[type=range]') && document.activeElement.blur())
+ }
 })
 function step(direction){
  const delta=direction*(closeView()?runs[0].parameters.step_minutes:60)
@@ -628,10 +642,11 @@ function step(direction){
 window.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey)return
  if(e.key!=='ArrowLeft' && e.key!=='ArrowRight')return
- if(e.target.closest('textarea,select,input:not([type=range]):not([type=checkbox]),[contenteditable]'))return
+ // Panel headers move their panel with the arrows.
+ if(typing(e.target) || e.target.matches?.('[aria-label*="arrow keys"]'))return
  e.preventDefault()
  step(e.key==='ArrowLeft'?-1:1)
-})
+},true)
 prev.onclick=()=>step(-1)
 next.onclick=()=>step(1)
 slider.oninput=()=>{stop();playhead=null;draw()}
