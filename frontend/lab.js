@@ -1,3 +1,4 @@
+import {mountLocalRuns} from './local-runs.js'
 import {makeDraggable} from './panel-drag.js'
 import css from './lab.css?inline'
 import {fields,baseline,propose,makeRequests} from './experiment-plan.js'
@@ -12,9 +13,9 @@ function fresh(direction){
   return {base,values:{...base},owners:{},locks:new Set(),reason:''}
 }
 
-export function mountLab(initialDirection,open=false,onToggle,onSample){
+export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay){
   const launcher=document.querySelector('#experiments')
-  let separate=false
+  let separate=false,activeRecord
   const host=document.createElement('div')
   const root=host.attachShadow({mode:'open'})
   const live=document.querySelector('#liveControls')
@@ -30,9 +31,14 @@ export function mountLab(initialDirection,open=false,onToggle,onSample){
         <button id="close" title="Close (Esc)" aria-label="Close experiment">×</button></div>
       <div class="scroll">
         <button id="sample">View ERA5 sample · 1 h</button>
-        <div class="sub" id="sampleInfo" hidden>Historical winds over Algeria · 30 Mar 2024<br>00:00–01:00 UTC · One parcel per level</div>
+        <div class="sub" id="sampleInfo" hidden></div>
         <slot></slot>
-        <details>
+        ${import.meta.env.DEV?`<details id="saved" name="experiments">
+          <summary>Saved runs</summary>
+          <div class="bar"><span class="sub" id="runStatus" role="status"></span><button id="refresh">Refresh</button></div>
+          <div id="runs"></div>
+        </details>`:''}
+        <details id="draft" name="experiments">
         <summary>Experiment draft</summary>
         <div class="tools"><button id="example">Try agent example</button><button id="reset">Reset draft</button></div>
         <p id="reason"></p>
@@ -42,7 +48,10 @@ export function mountLab(initialDirection,open=false,onToggle,onSample){
       </div>
       <div class="bottom">
         <div><div id="summary"></div><div id="work" class="sub"></div></div>
-        <button id="save">Export JSON</button>
+        <div class="bar">
+          <button id="save">Export JSON</button>
+          ${import.meta.env.DEV?'<button id="run">Run locally</button>':''}
+        </div>
         <div id="problem" role="status" hidden></div>
       </div>
     </aside>`
@@ -90,6 +99,10 @@ export function mountLab(initialDirection,open=false,onToggle,onSample){
     const plan=plans[direction]
     const count=Object.keys(plan.owners).length
     el('#onmap').textContent=(separate?'Template · ':'On map · ')+(direction==='forward'?'Forward':'Backward')+' · '+plan.base.duration+' h · '+plan.base.step+' min'
+    if(activeRecord){
+      const spec=activeRecord.specs[0]
+      el('#onmap').textContent='Local '+activeRecord.id.slice(0,8)+' · '+spec.duration_hours+' h · '+spec.step_minutes+' min'
+    }
     el('#reason').textContent=plan.reason
     el('#reason').hidden=!plan.reason
     launcher.dataset.changed=String(count>0)
@@ -119,6 +132,7 @@ export function mountLab(initialDirection,open=false,onToggle,onSample){
       problem.hidden=false
       el('#save').disabled=true
     }
+    if(import.meta.env.DEV)el('#run').disabled=el('#save').disabled || el('#run').hasAttribute('aria-busy')
   }
   el('#example').onclick=()=>{
     const plan=plans[direction]
@@ -144,11 +158,23 @@ export function mountLab(initialDirection,open=false,onToggle,onSample){
     a.click()
     setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
+  const stopLoading=import.meta.env.DEV?mountLocalRuns(root,
+    id=>makeRequests(plans[direction],templates[direction],id),
+    (runs,record)=>{
+      onReplay(runs,record)
+      collapse(true)
+      launcher.focus({preventScroll:true})
+    }
+  ):null
   const fit=makeDraggable(el('aside'),el('.top'))
   function collapse(hidden,notify=true){
     el('aside').hidden=hidden
     launcher.setAttribute('aria-expanded',String(!hidden))
     document.body.classList.toggle('lab-open',!hidden)
+    if(hidden && stopLoading){
+      stopLoading()
+      el('#saved').open=false
+    }
     if(!hidden)fit()
     if(notify)onToggle?.()
   }
@@ -160,12 +186,19 @@ export function mountLab(initialDirection,open=false,onToggle,onSample){
   })
   collapse(!open,false)
   render()
-  return (next,custom=false,historical=false)=>{
-    live.hidden=el('details').hidden=el('.bottom').hidden=historical
+  return (next,custom=false,historical=false,record)=>{
+    activeRecord=record
+    live.hidden=el('#draft').hidden=el('.bottom').hidden=historical
+    if(import.meta.env.DEV)el('#saved').hidden=historical
     el('#sampleInfo').hidden=!historical
     el('#sample').textContent=historical?'Return to synthetic winds':'View ERA5 sample · 1 h'
     if(historical){
-      el('#onmap').textContent='ERA5 · Forward · 1 h · 10 min'
+      const spec=record?.specs[0] ?? {duration_hours:1,step_minutes:10}
+      const directionLabel=next==='forward'?'Forward':'Backward'
+      el('#onmap').textContent='ERA5 · '+directionLabel+' · '+spec.duration_hours+' h · '+spec.step_minutes+' min'
+      el('#sampleInfo').textContent=record
+        ?'Historical winds over Algeria · '+(spec.release_time_utc ?? spec.arrival_time_utc).replace('T',' ').replace('Z',' UTC')
+        :'Historical winds over Algeria · 30 Mar 2024 · 00:00–01:00 UTC · One parcel per level'
       launcher.dataset.changed='false'
       return
     }

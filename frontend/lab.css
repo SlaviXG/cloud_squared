@@ -36,8 +36,8 @@ input[type=datetime-local]{width:182px;max-width:182px}
 .change{display:block;text-align:right;font-size:11px;color:#ffc989;margin:0 34px 4px 0}
 .change[data-who=example]{color:#88ded9}
 .bottom{border-top:1px solid #ffffff24;padding:13px 16px;background:#0c1e2b;flex-wrap:wrap}
-#save{background:#deedf2;color:#0b1a24;font-weight:600;padding:9px 12px}
-#save:disabled{opacity:.45;cursor:default}
+#save:last-child,#run{background:#deedf2;color:#0b1a24;font-weight:600;padding:9px 12px}
+button:disabled{opacity:.45;cursor:default}
 #problem{width:100%;font-size:12px;color:#ffc989}
 #summary{font-size:12px;font-weight:550}
 @media(max-width:740px){aside{right:10px;top:68px;max-height:calc(100dvh - 202px)}input[type=datetime-local]{width:150px}.scroll{padding-inline:10px}}
@@ -46,4 +46,12 @@ input[type=datetime-local]{width:182px;max-width:182px}
 details{border-top:1px solid #ffffff1a;margin-top:15px}
 summary{padding:14px 2px 3px;cursor:pointer;color:#c9dce5;font-size:12px}
 details[open] summary{padding-bottom:12px}
-.scroll:has(details:not([open])) + .bottom{display:none}
+.scroll:has(#draft:not([open])) + .bottom{display:none}
+
+.bottom:has(#run) .bar{width:100%}
+.bottom:has(#run) #work{margin-top:0}
+.bottom:has(#run)>div:first-child{display:flex;width:100%;justify-content:space-between;gap:6px}
+#saved .bar{font-size:12px}
+.run{border-top:1px solid #ffffff18;padding:10px 0;overflow-wrap:anywhere}
+.run span{display:block;margin-top:4px;color:#ffc989;font-size:12px}
+.run button,#refresh{color:#a8e5f1;background:#a3eafa10}
