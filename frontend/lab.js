@@ -12,7 +12,7 @@ function fresh(direction){
   return {base,values:{...base},owners:{},locks:new Set(),reason:''}
 }
 
-export function mountLab(initialDirection,open=false,onToggle){
+export function mountLab(initialDirection,open=false,onToggle,onSample){
   const launcher=document.querySelector('#experiments')
   let separate=false
   const host=document.createElement('div')
@@ -29,6 +29,8 @@ export function mountLab(initialDirection,open=false,onToggle){
         <div><strong>Experiment</strong><div class="sub" id="onmap"></div></div>
         <button id="close" title="Close (Esc)" aria-label="Close experiment">×</button></div>
       <div class="scroll">
+        <button id="sample">View ERA5 sample · 1 h</button>
+        <div class="sub" id="sampleInfo" hidden>Historical winds over Algeria · 30 Mar 2024<br>00:00–01:00 UTC · One parcel per level</div>
         <slot></slot>
         <details>
         <summary>Experiment draft</summary>
@@ -45,6 +47,11 @@ export function mountLab(initialDirection,open=false,onToggle){
       </div>
     </aside>`
   const el=selector=>root.querySelector(selector)
+  el('#sample').onclick=()=>{
+    collapse(true,false)
+    onSample()
+    launcher.focus({preventScroll:true})
+  }
   const plans={forward:fresh('forward'),backward:fresh('backward')}
   let direction=initialDirection
   const controls={}
@@ -153,5 +160,17 @@ export function mountLab(initialDirection,open=false,onToggle){
   })
   collapse(!open,false)
   render()
-  return (next,custom=false)=>{direction=next;separate=custom;render()}
+  return (next,custom=false,historical=false)=>{
+    live.hidden=el('details').hidden=el('.bottom').hidden=historical
+    el('#sampleInfo').hidden=!historical
+    el('#sample').textContent=historical?'Return to synthetic winds':'View ERA5 sample · 1 h'
+    if(historical){
+      el('#onmap').textContent='ERA5 · Forward · 1 h · 10 min'
+      launcher.dataset.changed='false'
+      return
+    }
+    direction=next
+    separate=custom
+    render()
+  }
 }

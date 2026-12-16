@@ -79,7 +79,7 @@ nav{box-shadow:0 2px 12px #04131c44;border:1px solid var(--hairline)}
 .study button:hover,.study button[aria-expanded=true],#pick[aria-pressed=true]{background:#c2f0ff22;border-color:#b5eeff66;color:white}
 #experiments{position:relative}
 #experiments[data-changed=true]:after{content:"";position:absolute;right:-2px;top:-2px;width:7px;height:7px;background:#ffbf74;border-radius:50%;box-shadow:0 0 0 2px #132634}
-body.backwards .study,body.backwards #tracker,body.lab-open #tracker,[hidden]{display:none!important}
+body.era5 #tracker,body.backwards .study,body.backwards #tracker,body.lab-open #tracker,[hidden]{display:none!important}
 #tracker{position:fixed;z-index:2;background:var(--glass);backdrop-filter:blur(18px);border-radius:14px;border:1px solid var(--hairline);box-shadow:0 7px 28px #0002;color:#f0f7fa;font-variant-numeric:tabular-nums}
 #tracker{right:var(--edge);top:calc(var(--edge) + 62px);width:min(310px,100vw - 2 * var(--edge));padding:12px}
 .area-title,.location,.command{display:flex;align-items:center;justify-content:space-between}
@@ -113,3 +113,4 @@ body.backwards .study,body.backwards #tracker,body.lab-open #tracker,[hidden]{di
 #drawHint button{color:var(--frost);height:30px;width:auto;padding-inline:8px;border-radius:6px}
 @media(max-width:380px){.brand span{font-size:10px;margin-left:6px;padding-left:6px}h1{font-size:21px}}
 @media(max-width:330px){.brand span{display:none}}
+body.era5 .ticks{background:linear-gradient(90deg,#ecf7ff78 1px,transparent 1px) 0 0/calc(100% / 6) 100%}

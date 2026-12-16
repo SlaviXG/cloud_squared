@@ -41,6 +41,7 @@
  <div class="readout"><time id="date"></time><span id="elapsed"></span></div>
 </footer>
 <script type="module">
+import sampleRuns from '../data/arco-smoke.results.json'
 import forwardLowURL from '../contracts/fixtures/850.forward.result.json?url'
 import forwardHighURL from '../contracts/fixtures/700.forward.result.json?url'
 import lowURL from '../contracts/fixtures/850.result.json?url'
@@ -86,18 +87,43 @@ function drawHeat(n){
  heat(c,trailPath,projection,touched,playback.minutes,n,innerWidth,innerHeight)
 }
 let paintSelection,tracked
-const syncLab=mountLab('forward',params.has('lab'),()=>draw())
-let runs=[forwardLow,forwardHigh]
-let playback=preparePlayback(runs)
+let historical=params.has('era5')
+let syntheticForward=true
+let syntheticLayers=[true,true]
+const syncLab=mountLab('forward',params.has('lab'),()=>draw(),()=>{
+ if(!historical)syntheticLayers=Array.from(checks,check=>check.checked)
+ historical=!historical
+ checks.forEach((check,i)=>{check.checked=historical || syntheticLayers[i]})
+ const url=new URL(location.href)
+ if(historical)url.searchParams.set('era5','1')
+ else url.searchParams.delete('era5')
+ history.replaceState(null,'',url)
+ selectDirection(syntheticForward)
+ resize(true)
+})
+let runs,playback
 function selectDirection(forward){
  stop()
- runs=forward?(tracked??[forwardLow,forwardHigh]):[low,high]
+ syntheticForward=forward
+ if(historical){
+  runs=sampleRuns
+  forward=true
+ }else{
+  runs=forward?(tracked??[forwardLow,forwardHigh]):[low,high]
+ }
+ document.body.classList.toggle('era5',historical)
  document.body.classList.toggle('backwards',!forward)
  checks.forEach((check,i)=>{check.disabled=!runs.some(r=>r.pressure_hpa===[850,700][i])})
  playback=preparePlayback(runs)
- syncLab(runs[0].direction,forward && !!tracked)
+ syncLab(runs[0].direction,forward && !!tracked,historical)
  const source=document.querySelector('.brand span')
- source.textContent=playback.source
+ source.textContent=historical?'ERA5 · 1 h sample':playback.source
+ const interval=historical?'10 minutes':'one hour'
+ canvas.setAttribute('aria-label','Drag or use Shift plus arrow keys to rotate Earth. Left and right step '+interval+'. Scroll or pinch to zoom. Home resets the view. Space plays or pauses.')
+ prev.title='Step left '+interval+' (←)'
+ next.title='Step right '+interval+' (→)'
+ prev.setAttribute('aria-label',historical?'Previous 10 minutes':'Previous hour')
+ next.setAttribute('aria-label',historical?'Next 10 minutes':'Next hour')
  source.title=[...new Set(runs.flatMap(run=>run.warnings))].join('\n')
  slider.max=playback.last
  slider.disabled=button.disabled=!playback.last
@@ -106,9 +132,14 @@ function selectDirection(forward){
  slider.value=0
  slider.setAttribute('aria-label',forward?'Time since release':'Time before arrival')
  document.querySelectorAll('.labels span').forEach((label,i)=>{
+  label.hidden=historical && i%2===1
+  if(historical){
+   label.textContent=i?'+'+i*15+'m':'Release'
+   return
+  }
   label.textContent=i?(forward?'+':'−')+Number(((playback.minutes.at(-1)||0)*i/240).toFixed(2))+'h':(forward?'Release':'Arrival')
  })
- draw()
+ if(center)draw()
 }
 for(const [control,forward] of [[forwardButton,true],[backwardButton,false]]){
  control.onclick=()=>{
@@ -117,24 +148,26 @@ for(const [control,forward] of [[forwardButton,true],[backwardButton,false]]){
  }
 }
 const clock=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})
-const home=[-6,-41.8,0]
-const projection=geoOrthographic().rotate(home).precision(.4)
+function home(){return historical?[-.3,-35.15,0]:[-6,-41.8,0]}
+const projection=geoOrthographic().precision(.4)
 const mapPath=geoPath(projection,b), trailPath=geoPath(projection,c)
 const grid=geoGraticule10()
 const pointers=new Map()
 let frame, pending, min, normal, max, center
 let motion
-function resize(){
+function resize(recenter=false){
  cancelMotion()
  const w=innerWidth,h=innerHeight,d=devicePixelRatio
- const fraction=normal ? (projection.scale()-min)/(max-min) : null
+ if(recenter)projection.rotate(home())
+ const fraction=normal && !recenter ? (projection.scale()-min)/(max-min) : null
  base.width=canvas.width=w*d;base.height=canvas.height=h*d
  b.scale(d,d);c.scale(d,d)
  const compact=w<=740 && h>510
  const height=compact?Math.max(160,h-290):h
  center=[w*.5,compact?165+height/2:h*.46]
  min=Math.min(w*.46,compact?height*.48:h*.36)
- normal=Math.min(w/21,height/31.5)*180/Math.PI
+ const scale=historical?Math.min(w/1.7,height/1.25):Math.min(w/21,height/31.5)
+ normal=scale*180/Math.PI
  max=normal*1.25
  projection.translate(center).scale(fraction===null?normal:Math.min(max,min+fraction*(max-min)))
  paint()
@@ -204,7 +237,7 @@ function draw(){
  const [x,y]=projection(start)
  c.save()
  c.globalCompositeOperation='destination-out'
- if(n>0 && minutes<120){
+ if(!historical && n>0 && minutes<120){
   const t=minutes/120
   c.fillStyle='black'
   c.globalAlpha=1-t*t*(3-2*t)
@@ -212,8 +245,8 @@ function draw(){
   c.globalAlpha=1
  }
  if(n>0 && showStart){
-  const core=Math.max(6,projection.scale()*.003+3)
-  const radius=core+Math.min(15,projection.scale()*.016)
+  const core=historical?6:Math.max(6,projection.scale()*.003+3)
+  const radius=core+(historical?3:Math.min(15,projection.scale()*.016))
   const fade=c.createRadialGradient(x,y,core,x,y,radius)
   fade.addColorStop(0,'black')
   fade.addColorStop(1,'rgba(0,0,0,0)')
@@ -221,13 +254,13 @@ function draw(){
   c.fillRect(x-radius,y-radius,2*radius,2*radius)
  }
  c.globalCompositeOperation='destination-over'
- drawHeat(n)
+ if(!historical)drawHeat(n)
  c.drawImage(base,0,0,innerWidth,innerHeight)
  c.restore()
- if(forward && !document.body.classList.contains('lab-open'))paintSelection?.(c)
+ if(!historical && forward && !document.body.classList.contains('lab-open'))paintSelection?.(c)
  if(showStart){
   c.fillStyle='white';c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.fill()
-  c.font='bold 13px system-ui';c.fillText(origin,x+10,y+4)
+  c.font='bold 13px system-ui';c.fillText(origin,x+10,y+(historical?19:4))
  }
 }
 
@@ -348,7 +381,7 @@ canvas.addEventListener('wheel',e=>{
  zoom(at,Math.exp(-delta*(e.ctrlKey ? .009 : .0025)))
 },{passive:false})
 document.querySelector('#world').onclick=()=>fly(min,projection.rotate())
-function reset(){fly(normal,home)}
+function reset(){fly(normal,home())}
 document.querySelector('#reset').onclick=reset
 window.addEventListener('keydown',e=>{
  if(e.altKey || e.defaultPrevented)return
@@ -388,10 +421,11 @@ function togglePlayback(){
  if(frame)return stop()
  if(!playback.last)return
  if(+slider.value===playback.last)slider.value=0
- const start=performance.now()-playback.minutes[+slider.value]*5
+ const msPerMinute=historical?80:5
+ const start=performance.now()-playback.minutes[+slider.value]*msPerMinute
  playing(true)
  function tick(){
-  const n=playback.nearest((performance.now()-start)/5)
+  const n=playback.nearest((performance.now()-start)/msPerMinute)
   if(+slider.value!==n || !n){slider.value=n;draw()}
   if(n===playback.last)stop()
   else frame=requestAnimationFrame(tick)
@@ -405,7 +439,8 @@ window.addEventListener('keydown',e=>{
  e.preventDefault()
  if(!e.repeat)togglePlayback()
 })
-function step(delta){
+function step(direction){
+ const delta=direction*(historical?10:60)
  stop()
  if(!playback.last)return
  const i=+slider.value
@@ -418,20 +453,22 @@ window.addEventListener('keydown',e=>{
  if(e.key!=='ArrowLeft' && e.key!=='ArrowRight')return
  if(e.target.closest('textarea,select,input:not([type=range]):not([type=checkbox]),[contenteditable]'))return
  e.preventDefault()
- step(e.key==='ArrowLeft'?-60:60)
+ step(e.key==='ArrowLeft'?-1:1)
 })
-prev.onclick=()=>step(-60)
-next.onclick=()=>step(60)
+prev.onclick=()=>step(-1)
+next.onclick=()=>step(1)
 slider.oninput=()=>{stop();draw()}
 checks.forEach(el=>el.onchange=draw)
-window.onresize=resize
-resize()
+window.onresize=()=>resize()
 selectDirection(true)
+resize(true)
 {
  const {tracker}=await import('./tracker.js')
  paintSelection=tracker({canvas,projection,draw,checks,stop,open:params.has('track'),run(results){
   tracked=results
-  checks.forEach((check,i)=>{check.checked=results.some(r=>r.pressure_hpa===[850,700][i])})
+  syntheticLayers=[850,700].map(level=>results.some(r=>r.pressure_hpa===level))
+  if(historical)return
+  checks.forEach((check,i)=>{check.checked=syntheticLayers[i]})
   selectDirection(true)
   paint()
   togglePlayback()
