@@ -29,7 +29,14 @@ export function preparePlayback(runs) {
     }
     return lo && target - minutes[lo - 1] < minutes[lo] - target ? lo - 1 : lo
   }
+  function positionAt(elapsed) {
+    // Split a continuous playhead into the stored step before it and the share of the next step.
+    const index = nearest(elapsed)
+    const left = index > 0 && minutes[index] > elapsed ? index - 1 : index
+    const span = left < last ? minutes[left + 1] - minutes[left] : 0
+    return {index:left, fraction:span ? Math.min(1, Math.max(0, (elapsed - minutes[left]) / span)) : 0}
+  }
   const label = runs[0].data_kind === 'historical' ? 'Historical winds' : 'Synthetic winds'
   const source = !longest.length ? 'No valid paths' : interrupted ? label + ' · ' + interrupted + ' stopped' : label
-  return {origin:longest[0], stamps, minutes, last, nearest, source}
+  return {origin:longest[0], stamps, minutes, last, nearest, positionAt, source}
 }

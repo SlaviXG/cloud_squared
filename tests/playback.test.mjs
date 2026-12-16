@@ -36,3 +36,12 @@ test('Reject incompatible comparisons',()=>{
   high.trajectories[0].points.shift()
   assert.throws(()=>preparePlayback([fixture('850'),high]))
 })
+test('Continuous playhead splits into a stored step and fraction',()=>{
+  const result=preparePlayback([fixture('850.forward'),fixture('700.forward')])
+  const step=result.minutes[1]
+  assert.deepEqual(result.positionAt(0),{index:0,fraction:0})
+  assert.deepEqual(result.positionAt(step*2.25),{index:2,fraction:.25})
+  assert.deepEqual(result.positionAt(step*2.75),{index:2,fraction:.75})
+  assert.deepEqual(result.positionAt(step*3),{index:3,fraction:0})
+  assert.deepEqual(result.positionAt(result.minutes.at(-1)),{index:result.last,fraction:0})
+})

@@ -61,6 +61,7 @@ import {geoOrthographic, geoPath, geoDistance, geoGraticule10} from 'd3-geo'
 import versor from 'versor'
 
 import {countryIndex,coverageAt} from './country-coverage.js'
+import {smoothTrajectory} from './smooth.js'
 import {parcelHeat} from './parcel-heat.js'
 import {countryLabels} from './country-labels.js'
 import {preparePlayback} from './playback.js'
@@ -73,6 +74,7 @@ const prev=document.querySelector('#prev'), next=document.querySelector('#next')
 const forwardButton=document.querySelector('#forward'), backwardButton=document.querySelector('#backward')
 const crossings=countryIndex(countries)
 const runCoverage=new WeakMap()
+const pathCoordinates=new WeakMap()
 const heat=parcelHeat()
 function drawHeat(n){
  if(!n)return
@@ -126,9 +128,10 @@ function openLocalRun(results,record){
  checks.forEach(check=>{check.checked=!check.disabled})
  togglePlayback()
 }
-let runs,playback
+let runs,playback,playhead
 function selectDirection(forward){
  stop()
+ playhead=null
  syntheticForward=forward
  const direction=forward?'forward':'backward'
  const custom=historical?customRuns.sample:customRuns[direction]
@@ -203,8 +206,8 @@ function resize(recenter=false){
  min=Math.min(w*.46,compact?height*.48:h*.36)
  const scale=historical?Math.min(w/2.4,height/1.75):Math.min(w/21,height/31.5)
  normal=Math.max(min,scale*180/Math.PI)
- const closeUp=Math.min(w/1.7,height/1.25)*180/Math.PI
- max=Math.max(normal,historical?closeUp:normal*1.25)
+ // Cap zoom near the default view: the shaded relief loses fidelity at closer scales.
+ max=normal*1.25
  const target=fraction===null?normal:min+fraction*(max-min)
  projection.translate(center).scale(Math.max(min,Math.min(max,target)))
  paint()
@@ -220,7 +223,7 @@ function paint(){
  b.fillStyle='#081d30';b.shadowColor='#4bb2ef80';b.shadowBlur=20;b.fill();b.shadowBlur=0
  b.strokeStyle='#75b9d6';b.stroke()
  b.beginPath();mapPath(countries);b.fillStyle='#213e4b';b.fill()
- relief?.(b,projection,versor.cartesian)
+ relief?.(b,projection,versor.cartesian,historical)
  b.strokeStyle='#496878';b.lineWidth=.85;b.stroke()
  b.beginPath();mapPath(grid);b.strokeStyle='#b4dfff12';b.stroke()
  const shade=b.createRadialGradient(...center,r*.65,...center,r)
@@ -236,34 +239,38 @@ function refresh(){
 }
 function draw(){
  c.clearRect(0,0,innerWidth,innerHeight)
- const n=+slider.value
+ const time=playhead ?? playback.minutes[+slider.value] ?? 0
+ const {index:n,fraction}=playback.positionAt(time)
  const forward=runs[0].direction==='forward'
- const stamp=playback.stamps[n]
- const minutes=Math.round(playback.minutes[n]||0)
+ const stamp=playback.stamps.length
+  ?new Date(Date.parse(playback.stamps[0])+(forward?1:-1)*time*60000):null
+ const minutes=Math.floor(time)
  const origin=forward?'Release':'Arrival'
- const elapsed=n ? Math.floor(minutes/60)+'h '+(minutes%60? minutes%60+'m ':'')+(forward?'since release':'before arrival') : origin
+ const elapsed=minutes ? Math.floor(minutes/60)+'h '+(minutes%60? minutes%60+'m ':'')+(forward?'since release':'before arrival') : origin
  document.querySelector('#elapsed').textContent=elapsed
  const date=document.querySelector('#date')
- date.dateTime=stamp||''
- date.textContent=stamp?clock.format(new Date(stamp))+' UTC':'No wind coverage'
- timeline.style.setProperty('--progress',n/(playback.last||1)*100+'%')
+ date.dateTime=stamp?stamp.toISOString():''
+ date.textContent=stamp?clock.format(stamp)+' UTC':'No wind coverage'
+ timeline.style.setProperty('--progress',(n+fraction)/(playback.last||1)*100+'%')
  slider.setAttribute('aria-valuetext',elapsed)
- prev.disabled=n===0
+ prev.disabled=time===0
  next.disabled=n===playback.last
  if(!playback.origin){
   c.drawImage(base,0,0,innerWidth,innerHeight);return
  }
- if(n>0)runs.forEach(run=>{
+ if(time>0)runs.forEach(run=>{
   const j=run.pressure_hpa===850?0:1
   if(!checks[j].checked)return
   c.strokeStyle=c.fillStyle=checks[j].parentElement.style.color
   for(const {points} of run.trajectories){
    if(!points.length)continue
-   const coordinates=points.slice(0,n+1).map(p=>[p.lon_deg,p.lat_deg])
+   // Smooth display curve through the stored points. The head follows the same curve.
+   if(!pathCoordinates.has(points))pathCoordinates.set(points,smoothTrajectory(points.map(p=>[p.lon_deg,p.lat_deg])))
+   const {coordinates,head}=pathCoordinates.get(points).upTo(n,fraction)
    c.beginPath();trailPath({type:'LineString',coordinates})
    c.globalAlpha=.55;c.lineWidth=1.6;c.stroke();c.globalAlpha=1
-   if(coordinates[n] && visible(coordinates[n])){
-    c.beginPath();c.arc(...projection(coordinates[n]),3,0,Math.PI*2);c.fill()
+   if(head && visible(head)){
+    c.beginPath();c.arc(...projection(head),3,0,Math.PI*2);c.fill()
    }
   }
  })
@@ -274,14 +281,14 @@ function draw(){
  const [x,y]=projection(start)
  c.save()
  c.globalCompositeOperation='destination-out'
- if(!historical && n>0 && minutes<120){
-  const t=minutes/120
+ if(!historical && time>0 && time<120){
+  const t=time/120
   c.fillStyle='black'
   c.globalAlpha=1-t*t*(3-2*t)
   c.fillRect(0,0,innerWidth,innerHeight)
   c.globalAlpha=1
  }
- if(n>0 && showStart){
+ if(time>0 && showStart){
   const core=historical?6:Math.max(6,projection.scale()*.003+3)
   const radius=core+(historical?3:Math.min(15,projection.scale()*.016))
   const fade=c.createRadialGradient(x,y,core,x,y,radius)
@@ -457,14 +464,16 @@ function stop(){
 function togglePlayback(){
  if(frame)return stop()
  if(!playback.last)return
- if(+slider.value===playback.last)slider.value=0
+ if(+slider.value===playback.last){slider.value=0;playhead=null}
  const msPerMinute=historical?80:5
- const start=performance.now()-playback.minutes[+slider.value]*msPerMinute
+ const end=playback.minutes[playback.last]
+ const start=performance.now()-(playhead ?? playback.minutes[+slider.value])*msPerMinute
  playing(true)
  function tick(){
-  const n=playback.nearest((performance.now()-start)/msPerMinute)
-  if(+slider.value!==n || !n){slider.value=n;draw()}
-  if(n===playback.last)stop()
+  playhead=Math.min(end,(performance.now()-start)/msPerMinute)
+  slider.value=playback.positionAt(playhead).index
+  draw()
+  if(playhead===end){playhead=null;stop()}
   else frame=requestAnimationFrame(tick)
  }
  tick()
@@ -479,6 +488,7 @@ window.addEventListener('keydown',e=>{
 function step(direction){
  const delta=direction*(historical?runs[0].parameters.step_minutes:60)
  stop()
+ playhead=null
  if(!playback.last)return
  const i=+slider.value
  const target=playback.nearest(playback.minutes[i]+delta)
@@ -494,7 +504,7 @@ window.addEventListener('keydown',e=>{
 })
 prev.onclick=()=>step(-1)
 next.onclick=()=>step(1)
-slider.oninput=()=>{stop();draw()}
+slider.oninput=()=>{stop();playhead=null;draw()}
 checks.forEach(el=>el.onchange=draw)
 window.onresize=()=>resize()
 selectDirection(true)

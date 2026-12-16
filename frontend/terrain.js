@@ -25,6 +25,7 @@ export async function terrain() {
     uniform vec3 globe;
     uniform mat3 axes;
     uniform sampler2D relief;
+    uniform float detail;
     out vec4 color;
     void main(){
       vec2 p=(gl_FragCoord.xy-globe.xy)/globe.z;
@@ -32,7 +33,18 @@ export async function terrain() {
       if(z<=0.) discard;
       vec3 v=axes*vec3(p,sqrt(z));
       vec2 uv=vec2(.5+atan(v.y,v.x)/6.2831853,.5-asin(clamp(v.z,-1.,1.))/3.14159265);
-      float h=texture(relief,uv).r-.808;
+      float shade=texture(relief,uv).r;
+      if(detail>0.){
+        vec2 texel=1./vec2(textureSize(relief,0));
+        float nearby=.25*(
+          texture(relief,uv+vec2(texel.x,0.)).r+
+          texture(relief,uv-vec2(texel.x,0.)).r+
+          texture(relief,uv+vec2(0.,texel.y)).r+
+          texture(relief,uv-vec2(0.,texel.y)).r
+        );
+        shade+=detail*clamp(shade-nearby,-.04,.04);
+      }
+      float h=shade-.808;
       color=vec4(h>0.?vec3(.68,.83,.88):vec3(.0,.03,.07),min(.62,abs(h)*1.45));
     }`)
   gl.linkProgram(program)
@@ -47,14 +59,18 @@ export async function terrain() {
   bitmap.close()
   gl.generateMipmap(gl.TEXTURE_2D)
   const axes=gl.getUniformLocation(program,'axes'),globe=gl.getUniformLocation(program,'globe')
-  return (ctx,projection,cartesian)=>{
+  const detail=gl.getUniformLocation(program,'detail')
+  return (ctx,projection,cartesian,regional=false)=>{
     const [x,y]=projection.translate(),r=projection.scale()
-    const d=Math.min(devicePixelRatio,1.5)
+    const d=Math.min(devicePixelRatio,regional ? 2 : 1.5)
     const w=Math.round(innerWidth*d),h=Math.round(innerHeight*d)
     if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;gl.viewport(0,0,w,h)}
     const unit=(dx,dy)=>cartesian(projection.invert([x+dx*r,y+dy*r]))
     gl.uniformMatrix3fv(axes,false,[...unit(1,0),...unit(0,-1),...unit(0,0)])
     gl.uniform3f(globe,x*d,h-y*d,r*d)
+    // Fade the extra local contrast out as the camera returns to the whole globe.
+    const strength=regional ? .45*Math.min(1,Math.max(0,r/innerWidth-1)) : 0
+    gl.uniform1f(detail,strength)
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.drawArrays(gl.TRIANGLES,0,3)
     ctx.drawImage(layer,0,0,innerWidth,innerHeight)
