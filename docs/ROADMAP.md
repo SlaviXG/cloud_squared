@@ -11,7 +11,8 @@ Cloud² should make atmospheric transport questions quick to ask, honest to answ
 - **Shared contract.** One `ExperimentSpec` and `ExperimentResult` schema serves the UI, the solver, Modal and Claude. *Why:* every component can be swapped or scaled without changing what an experiment means.
 - **Globe.** The globe has smooth trails, a blended ERA5 wind speed layer, wind streaks, relief, scrubbing and deep links. *Why:* it makes the result readable in two minutes on a big screen.
 - **Ask Claude.** Claude turns a question into validated specs. A person presses **Run**, and Claude then explains the computed summary. *Why:* models plan and interpret, and the solver computes.
-- **First Modal run.** The Modal results matched the local results to about 4e-14°. *Why:* this establishes that remote runs are faithful. It does not establish that they are faster.
+- **Modal by default.** Experiments run on Modal, one container per pressure level, with the global and regional datasets in the image. If the global run fails, the batch retries on the regional crop on Modal, then on the local solver, and the record says which ran. Modal results match local ones to about 3e-14°. A global cold start takes about 20 s, mostly loading 630 MB of wind per container. *Why:* remote runs are faithful and visible. They are not yet shown to be faster.
+- **Big-screen globe.** Drag, zoom and playback hold 60 fps in Chrome on an M5 up to 3840 × 2160, with 450 parcels and the wind layers on. Press F to present in fullscreen. *Why:* the demo runs on a projector.
 
 ## Next: days
 
@@ -28,13 +29,14 @@ Cloud² should make atmospheric transport questions quick to ask, honest to answ
 - **Independent evidence.** Compare parcel arrival with CAMS dust analyses and satellite aerosol optical depth. *Why:* this checks whether the pathway is consistent with observed dust. It does not validate concentrations, because the model has none.
 - **Parcel-density plume rendering.** Show a heatmap of parcel density and a big-screen hero view inspired by dust-forecast maps. Label it *parcel density*, never concentration. *Why:* thousands of trails turn into a readable plume without overstating the physics.
 - **Stream partial results from Modal.** Show real job status and completed specs as they finish. *Why:* large batches should feel live, and the progress should be real progress.
+- **The lab talks back.** Optional spoken narration of the agent's explanations, using browser speech or a voice API such as ElevenLabs. Off by default, credit-capped, and silent on failure. *Why:* a lab assistant you can listen to while watching the globe. Skipped for the hackathon to keep the live demo low-risk.
 - **Claude research loop.** Claude reads the computed summaries and proposes the next experiment within a fixed credit budget and hard run limits. A person approves each dispatch. *Why:* an investigation needs several rounds, and the agent should choose what to test next, not what the answer is.
 
 ## Full vision
 
 - **More events.** Cover wildfire smoke, volcanic ash pathways and other dust outbreaks, each with its own data provenance and stated limits.
 - **Global transport.** Support any source and receptor on Earth, with robust date-line and polar handling, staged data and managed output.
-- **Performance targets.** Aim for a million parcels in one batch, ensemble fan-outs that finish in seconds on credit-only CPU workers, and a 60 FPS globe at 1920 × 1080. Each part gets its own benchmark (solver, transfer, rendering). None of these is demonstrated yet.
+- **Performance targets.** Aim for a million parcels in one batch, ensemble fan-outs that finish in seconds on credit-only CPU workers, and a 60 FPS globe with far larger parcel counts. Each part gets its own benchmark (solver, transfer, rendering). None of these is demonstrated yet; today's 60 FPS holds for 450 parcels.
 - **An instrument for analysts.** One globe-centred screen to ask, plan, run, compare and conclude, where every claim traces back to a spec, a dataset and a computed result.
 
 The boundaries stay fixed throughout. Models propose and interpret, and the solver computes. Synthetic runs carry a label. Owner-confirmed credits pay for remote compute, with nothing out of pocket. See the [project brief](../Cloud2-project-brief.md) and [research notes](../RESEARCH.md).
