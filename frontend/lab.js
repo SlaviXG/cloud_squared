@@ -26,7 +26,6 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay)
 
     <aside aria-label="Experiment draft">
       <div class="top" tabindex="0" role="group" aria-label="Move experiment panel with arrow keys" title="Drag to move · Double-click to reset position">
-        <span class="grip" aria-hidden="true"></span>
         <div><strong>Experiment</strong><div class="sub" id="onmap"></div></div>
         <button id="close" title="Close (Esc)" aria-label="Close experiment">×</button></div>
       <div class="scroll">
@@ -200,7 +199,7 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay)
       el('#sampleInfo').textContent=record
         ?'Historical winds over Algeria · '+(spec.release_time_utc ?? spec.arrival_time_utc).replace('T',' ').replace('Z',' UTC')
         :spec.duration_hours>6
-          ?'Historical winds · Release over western Algeria · '+spec.release_time_utc.slice(0,16).replace('T',' ')+' UTC · '+sample.trajectories.length+' parcels per level'
+          ?'Historical winds · Release over western Algeria · '+new Date(spec.release_time_utc).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC · '+sample.trajectories.length+' parcels per level'
           :'Historical winds over Algeria · 30 Mar 2024 · 00:00–01:00 UTC · One parcel per level'
       launcher.dataset.changed='false'
       return

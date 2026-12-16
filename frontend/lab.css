@@ -10,7 +10,6 @@ aside{display:flex;flex-direction:column;position:fixed;z-index:5;overflow:hidde
 .top.dragging{cursor:grabbing;background:#a1e3ff10}
 .top:focus-visible{outline:1px solid #93cfe5;outline-offset:-4px}
 .top>div{flex:1}
-.grip{width:12px;height:20px;background:radial-gradient(circle,#91acbc 1.1px,transparent 1.4px) 0 0/6px 6px}
 
 
 .top,.bottom,.row,.tools,.bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
