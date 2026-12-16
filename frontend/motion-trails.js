@@ -6,7 +6,8 @@ const dot = (v, x, y, z) => v[0] * x + v[1] * y + v[2] * z
 export function motionBands(bands) {
   // Keep the endpoints of each band. Dense curves are already sampled closely in time.
   return bands.map(({coordinates}, i) => coordinates.map(line => {
-    const stride = i === 0 ? 5 : 3
+    // Thin only the faint corridor. The bright tails keep every sample while the camera moves.
+    const stride = i === 0 ? 3 : 1
     const sampled = line.filter((_, j) => j % stride === 0 || j === line.length - 1)
     const xyz = new Float32Array(sampled.length * 3)
     sampled.forEach((point, j) => {

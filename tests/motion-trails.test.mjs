@@ -11,12 +11,13 @@ test('motion trails preserve band endpoints and follow the camera including roll
   const projection = geoOrthographic().translate([350, 410]).rotate([-8, -35, 25]).scale(1600)
   const line = Array.from({length: 14}, (_, i) => [i, 32 + i / 2])
   const [band] = motionBands([batch(line)])
-  assert.deepEqual(band[0].line.coordinates, [line[0], line[5], line[10], line.at(-1)])
+  // The faint corridor keeps every third sample plus the end.
+  assert.deepEqual(band[0].line.coordinates, [line[0], line[3], line[6], line[9], line[12], line.at(-1)])
 
   const points = []
   const ctx = {moveTo: (...point) => points.push(point), lineTo: (...point) => points.push(point)}
   motionProjector(ctx, projection, () => assert.fail('a front-side trail should project directly'))(band)
-  assert.equal(points.length, 4)
+  assert.equal(points.length, 6)
   band[0].line.coordinates.forEach((point, i) => {
     const [x, y] = projection(point)
     assert.ok(Math.hypot(x - points[i][0], y - points[i][1]) < .001)

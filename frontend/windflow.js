@@ -318,13 +318,13 @@ export function windFlow(header, buffer) {
         staticKey = ''
         const now = typeof performance === 'object' ? performance.now() : Date.now()
         const elapsed = now - last
-        // Reproject every frame with the camera. Advance the simulation less often during gestures.
-        if (!moving || !last || elapsed >= 30) {
+        // Reproject and advance every frame, so the streaks keep flowing while the camera moves.
+        {
           const steps = last ? Math.max(0.25, Math.min(3, elapsed / (1000 / 60))) : 1
           last = now
           step(steps)
         }
-        const stride = moving ? 3 : 1
+        const stride = 1
         project(stride)
         g.clearRect(0, 0, width, height)
         strokeTails(g, stride)
