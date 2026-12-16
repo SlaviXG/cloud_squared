@@ -24,10 +24,10 @@ function submission() {
   return {id, specs:[{...spec, experiment_id:id + '-850'}]}
 }
 
-async function request(routes, path, body, headers = {}) {
+async function request(routes, path, body, headers = {}, method) {
   const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : [])
   req.url = '/api/experiments' + path
-  req.method = body ? 'POST' : 'GET'
+  req.method = method ?? (body ? 'POST' : 'GET')
   req.headers = {
     host:'127.0.0.1:5173', origin:'http://127.0.0.1:5173',
     'content-type':'application/json', ...headers
@@ -177,4 +177,21 @@ test('dispatcher progress events update the polled record live', async t => {
   assert.equal(body.progress.experiments[0].compute_s, 0.2)
   assert.equal(body.progress.experiments[0].container_s, 1.1)
   assert.ok(body.progress.finished_at)
+})
+
+test('saved runs can be deleted locally, but not while running or cross-origin', async t => {
+  const directory = storage(t)
+  let finish
+  const routes = experimentRoutes({directory, run: () => new Promise(resolve => { finish = resolve })})
+  const plan = submission()
+  assert.equal((await request(routes, '', plan)).status, 202)
+  assert.equal((await request(routes, '/' + plan.id, null, {}, 'DELETE')).status, 409)
+  finish([result])
+  await waitForOutcome(routes, plan.id)
+  assert.equal((await request(routes, '/' + plan.id, null, {origin:'http://example.org:5173'}, 'DELETE')).status, 403)
+  const reply = await request(routes, '/' + plan.id, null, {}, 'DELETE')
+  assert.equal(reply.status, 200)
+  assert.equal((await request(routes, '/' + plan.id)).status, 404)
+  assert.deepEqual((await request(routes, '')).body, [])
+  assert.equal((await request(routes, '/' + plan.id, null, {}, 'DELETE')).status, 404)
 })

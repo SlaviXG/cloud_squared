@@ -1,4 +1,4 @@
-import {mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync} from 'node:fs'
+import {mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
 
@@ -130,11 +130,24 @@ export function experimentRoutes({directory, run}) {
         if (record.status !== 'complete') return fail(409, record.error || 'Result is pending.')
         return send(200, record.results)
       }
-      if (req.method !== 'POST' || path !== route) return fail(405, 'Method not allowed.')
       const {origin, host} = req.headers
-      if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin) || origin !== 'http://' + host) {
-        return fail(403, 'Use the local globe.')
+      const local = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin) && origin === 'http://' + host
+      // Delete a saved run. A running batch cannot be removed.
+      if (req.method === 'DELETE') {
+        if (!local) return fail(403, 'Use the local globe.')
+        if (!uuid.test(id) || suffix !== undefined) return fail(404, 'Experiment not found.')
+        const key = id.toLowerCase()
+        if (active === key) return fail(409, 'This experiment is still running.')
+        try {
+          unlinkSync(join(directory, key + '.json'))
+        } catch (error) {
+          if (error.code === 'ENOENT') return fail(404, 'Experiment not found.')
+          throw error
+        }
+        return send(200, {id: key, deleted: true})
       }
+      if (req.method !== 'POST' || path !== route) return fail(405, 'Method not allowed.')
+      if (!local) return fail(403, 'Use the local globe.')
       if (req.headers['content-type'] !== 'application/json') return fail(415, 'Expected JSON.')
       const chunks = []
       let bytes = 0

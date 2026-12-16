@@ -72,10 +72,36 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay,
     const key=activeKey+'|'+defaultInfo+'|'+entries.map(e=>e.key).join(',')
     if(key===picksKey)return
     picksKey=key
-    el('#picks').innerHTML=entries.map(e=>`<button class="pick" data-key="${esc(e.key)}" aria-pressed="${e.key===activeKey}">
+    el('#picks').innerHTML=entries.map(e=>`<div class="pick-row"><button class="pick" data-key="${esc(e.key)}" aria-pressed="${e.key===activeKey}">
       <span class="pick-main">${esc(e.main)}</span><span class="badge" data-badge="${esc(e.badge)}">${esc(e.badge)}</span>
-      <span class="pick-sub">${esc(e.sub)}</span></button>`).join('')
+      <span class="pick-sub">${esc(e.sub)}</span></button>${e.key==='default'?'':
+      `<button class="pick-delete" aria-label="Delete this run" title="Delete run"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg><span>Delete?</span></button>`}</div>`).join('')
     el('#picks').querySelectorAll('.pick').forEach((button,i)=>button.onclick=()=>choose(entries[i],button))
+    el('#picks').querySelectorAll('.pick-delete').forEach(button=>{
+      const entry=entries.find(e=>e.key===button.previousElementSibling.dataset.key)
+      button.onclick=()=>remove(entry,button)
+      button.onblur=()=>button.classList.remove('confirm')
+    })
+  }
+  // Two clicks delete a saved run: the first asks, the second removes it.
+  async function remove(entry,button){
+    if(!button.classList.contains('confirm')){button.classList.add('confirm');return}
+    const row=button.closest('.pick-row')
+    row.classList.add('leaving')
+    try{
+      const response=await fetch('/api/experiments/'+encodeURIComponent(entry.key),{method:'DELETE'})
+      if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'Could not delete the run.')
+      records=records.filter(r=>r.id!==entry.key)
+      const wasActive=activeKey===entry.key
+      setTimeout(()=>{
+        if(wasActive){activeKey='default';onDefault?.()}
+        picksKey=null;renderPicks()
+      },220)
+    }catch(error){
+      row.classList.remove('leaving')
+      button.classList.remove('confirm')
+      el('#pickStatus').textContent=error.message
+    }
   }
   let choosing=0
   async function choose(entry,button){
