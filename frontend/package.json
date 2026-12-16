@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
+    "offline": "node offline.mjs",
+    "screenshots": "npm run offline && node screenshots.mjs",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {

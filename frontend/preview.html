@@ -97,7 +97,7 @@ const syncLab=mountLab('forward',params.has('lab'),()=>draw(),()=>{
  const url=new URL(location.href)
  if(historical)url.searchParams.set('era5','1')
  else url.searchParams.delete('era5')
- history.replaceState(null,'',url)
+ if(location.protocol!=='file:')history.replaceState(null,'',url)
  selectDirection(syntheticForward)
  resize(true)
 })
@@ -462,7 +462,9 @@ checks.forEach(el=>el.onchange=draw)
 window.onresize=()=>resize()
 selectDirection(true)
 resize(true)
-{
+if(location.protocol==='file:'){
+ document.querySelector('.study').hidden=true
+}else{
  const {tracker}=await import('./tracker.js')
  paintSelection=tracker({canvas,projection,draw,checks,stop,open:params.has('track'),run(results){
   tracked=results
