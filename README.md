@@ -33,9 +33,9 @@ Built for the Imperial AI Agents Buildathon (Anthropic × Modal), 16 December 20
 - There is no diffusion and no ensemble, so the run has no uncertainty estimate.
 - The run covers one release time and one release region. We have not yet scored it against observations or the UBA reference trajectory.
 
-| 50 hours in | Experiment picker and cloud runs |
+| 50 hours in | A live run on Modal |
 |---|---|
-| ![Parcels crossing the Mediterranean 50 hours after release](docs/images/easter-2024-50h.jpg) | ![The Experiment panel lists the Easter run and saved runs with Modal or Local badges, over the ERA5 wind layer 20 hours in](docs/images/easter-2024-panel.jpg) |
+| ![Parcels crossing the Mediterranean 50 hours after release](docs/images/easter-2024-50h.jpg) | ![The Experiment panel shows a live run on Modal: two workers, 100 parcels at each pressure level, with the Easter run and saved runs listed above](docs/images/easter-2024-panel.jpg) |
 
 ![The Cloud² agent panel, which proposes experiments for the solver to compute, over the 75-hour arrival](docs/images/easter-2024-agent.jpg)
 
