@@ -1,0 +1,23 @@
+{
+  "name": "cloud-squared-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@deck.gl/core": "^9.2.0",
+    "@deck.gl/layers": "^9.2.0",
+    "@deck.gl/mapbox": "^9.2.0",
+    "d3-geo": "^3.1.2",
+    "maplibre-gl": "^5.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "versor": "^1.0.1"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  }
+}

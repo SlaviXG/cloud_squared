@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ExperimentSpec",
+  "type": "object",
+  "required": [
+    "experiment_id",
+    "pressure_hpa",
+    "direction",
+    "dataset_id",
+    "duration_hours",
+    "step_minutes",
+    "integrator",
+    "seed",
+    "initial_particles"
+  ],
+  "properties": {
+    "experiment_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "pressure_hpa": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "direction": {
+      "enum": [
+        "backward",
+        "forward"
+      ]
+    },
+    "dataset_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "arrival_time_utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "duration_hours": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "step_minutes": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "integrator": {
+      "default": "rk2",
+      "enum": [
+        "euler",
+        "rk2"
+      ]
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "initial_particles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "lon_deg",
+          "lat_deg"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lon_deg": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "lat_deg": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "release_time_utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    }
+  },
+  "if": {
+    "properties": {
+      "direction": {
+        "const": "forward"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "release_time_utc"
+    ]
+  },
+  "else": {
+    "required": [
+      "arrival_time_utc"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "experiment_id": "arco-smoke-850",
+  "dataset_id": "arco-smoke",
+  "pressure_hpa": 850,
+  "direction": "forward",
+  "release_time_utc": "2024-03-30T00:00:00Z",
+  "duration_hours": 1,
+  "step_minutes": 10,
+  "integrator": "rk2",
+  "seed": 0,
+  "initial_particles": [{"id": "p0", "lon_deg": 0, "lat_deg": 35}]
+}

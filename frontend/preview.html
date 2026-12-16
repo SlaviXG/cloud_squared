@@ -1,0 +1,442 @@
+<!doctype html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud² · Atmospheric transport</title>
+<link rel="stylesheet" href="./preview.css">
+</head><body>
+<canvas tabindex="0" aria-label="Drag or use Shift plus arrow keys to rotate Earth. Left and right step one hour. Scroll or pinch to zoom. Home resets the view. Space plays or pauses."></canvas>
+<header>
+ <div class="brand"><h1>Cloud²</h1><span>Atmospheric transport</span></div>
+ <div class="layers" role="group" aria-label="Pressure levels">
+  <label style="color:#ffb35e"><input type="checkbox" checked><span>850 hPa</span><small>≈ 1.5 km</small></label>
+  <label style="color:#5de3ee"><input type="checkbox" checked><span>700 hPa</span><small>≈ 3 km</small></label>
+ </div>
+</header>
+<div id="liveControls" hidden>
+ <div class="directions" role="group" aria-label="Trajectory direction">
+  <button id="forward" aria-pressed="true">Forward</button>
+  <button id="backward" aria-pressed="false">Backward</button>
+ </div>
+ <div class="study">
+  <button id="pick" aria-pressed="false" aria-controls="tracker"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3.28"/><circle cx="12" cy="12" r="2"/></svg><span>Draw area</span></button>
+ </div>
+</div>
+<nav aria-label="Globe controls">
+  <button id="experiments" title="Experiment settings" aria-label="Experiment settings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg></button>
+ <button id="world" title="Show whole Earth" aria-label="Show whole Earth"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></button>
+ <button id="reset" title="Recenter on experiment" aria-label="Recenter on experiment"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg></button>
+</nav>
+<footer aria-label="Trajectory playback">
+ <div class="transport">
+  <button id="prev" aria-label="Previous hour" aria-keyshortcuts="ArrowLeft" title="Step left one hour (←)"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5 8 12l10 7Z"/></svg></button>
+  <button id="play" aria-label="Play" title="Play (Space)" aria-keyshortcuts="Space"><svg viewBox="0 0 24 24"><path class="play" d="M6 4.8Q6 3 7.7 4L20 11Q21.5 12 20 13L7.7 20Q6 21 6 19.2Z"/><path class="pause" d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg></button>
+  <button id="next" aria-label="Next hour" aria-keyshortcuts="ArrowRight" title="Step right one hour (→)"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l10 7-10 7Z"/></svg></button>
+ </div>
+ <div class="timeline">
+  <div class="ticks"></div><div class="track"></div>
+  <div class="labels" aria-hidden="true"><span>Arrival</span><span>−12h</span><span>−24h</span><span>−36h</span><span>−48h</span></div>
+  <input id="slider" aria-label="Time since release" type="range" min="0" max="288" value="0">
+ </div>
+ <div class="readout"><time id="date"></time><span id="elapsed"></span></div>
+</footer>
+<script type="module">
+import forwardLowURL from '../contracts/fixtures/850.forward.result.json?url'
+import forwardHighURL from '../contracts/fixtures/700.forward.result.json?url'
+import lowURL from '../contracts/fixtures/850.result.json?url'
+import highURL from '../contracts/fixtures/700.result.json?url'
+async function readJSON(url){
+ const response=await fetch(url)
+ if(!response.ok)throw new Error('Failed to load '+url)
+ return response.json()
+}
+const params=new URLSearchParams(location.search)
+const [countries,forwardLow,forwardHigh,low,high]=await Promise.all(
+ ['/countries.geojson',forwardLowURL,forwardHighURL,lowURL,highURL].map(readJSON)
+)
+const canvas=document.querySelector('canvas'), c=canvas.getContext('2d'), button=document.querySelector('#play'), slider=document.querySelector('#slider'), checks=document.querySelectorAll('label input')
+const base=document.createElement('canvas'), b=base.getContext('2d')
+import {geoOrthographic, geoPath, geoDistance, geoGraticule10} from 'd3-geo'
+import versor from 'versor'
+
+import {countryIndex,coverageAt} from './country-coverage.js'
+import {parcelHeat} from './parcel-heat.js'
+import {countryLabels} from './country-labels.js'
+import {preparePlayback} from './playback.js'
+import {mountLab} from './lab.js'
+import {terrain} from './terrain.js'
+let relief
+terrain().then(render=>{relief=render;refresh()}).catch(console.warn)
+const timeline=document.querySelector('.timeline')
+const prev=document.querySelector('#prev'), next=document.querySelector('#next')
+const forwardButton=document.querySelector('#forward'), backwardButton=document.querySelector('#backward')
+const crossings=countryIndex(countries)
+const runCoverage=new WeakMap()
+const heat=parcelHeat()
+function drawHeat(n){
+ if(!n)return
+ const layers=[]
+ for(const run of runs){
+  const check=checks[run.pressure_hpa===850?0:1]
+  if(!check.checked || check.disabled)continue
+  if(!runCoverage.has(run))runCoverage.set(run,crossings(run))
+  layers.push({count:run.trajectories.length,coverage:runCoverage.get(run),color:check.parentElement.style.color,pressure:run.pressure_hpa})
+ }
+ const touched=coverageAt(layers,playback.minutes,n)
+ heat(c,trailPath,projection,touched,playback.minutes,n,innerWidth,innerHeight)
+}
+let paintSelection,tracked
+const syncLab=mountLab('forward',params.has('lab'),()=>draw())
+let runs=[forwardLow,forwardHigh]
+let playback=preparePlayback(runs)
+function selectDirection(forward){
+ stop()
+ runs=forward?(tracked??[forwardLow,forwardHigh]):[low,high]
+ document.body.classList.toggle('backwards',!forward)
+ checks.forEach((check,i)=>{check.disabled=!runs.some(r=>r.pressure_hpa===[850,700][i])})
+ playback=preparePlayback(runs)
+ syncLab(runs[0].direction,forward && !!tracked)
+ const source=document.querySelector('.brand span')
+ source.textContent=playback.source
+ source.title=[...new Set(runs.flatMap(run=>run.warnings))].join('\n')
+ slider.max=playback.last
+ slider.disabled=button.disabled=!playback.last
+ forwardButton.setAttribute('aria-pressed',String(forward))
+ backwardButton.setAttribute('aria-pressed',String(!forward))
+ slider.value=0
+ slider.setAttribute('aria-label',forward?'Time since release':'Time before arrival')
+ document.querySelectorAll('.labels span').forEach((label,i)=>{
+  label.textContent=i?(forward?'+':'−')+Number(((playback.minutes.at(-1)||0)*i/240).toFixed(2))+'h':(forward?'Release':'Arrival')
+ })
+ draw()
+}
+for(const [control,forward] of [[forwardButton,true],[backwardButton,false]]){
+ control.onclick=()=>{
+  if((runs[0].direction==='forward')!==forward){selectDirection(forward);refresh()}
+  canvas.focus({preventScroll:true})
+ }
+}
+const clock=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})
+const home=[-6,-41.8,0]
+const projection=geoOrthographic().rotate(home).precision(.4)
+const mapPath=geoPath(projection,b), trailPath=geoPath(projection,c)
+const grid=geoGraticule10()
+const pointers=new Map()
+let frame, pending, min, normal, max, center
+let motion
+function resize(){
+ cancelMotion()
+ const w=innerWidth,h=innerHeight,d=devicePixelRatio
+ const fraction=normal ? (projection.scale()-min)/(max-min) : null
+ base.width=canvas.width=w*d;base.height=canvas.height=h*d
+ b.scale(d,d);c.scale(d,d)
+ const compact=w<=740 && h>510
+ const height=compact?Math.max(160,h-290):h
+ center=[w*.5,compact?165+height/2:h*.46]
+ min=Math.min(w*.46,compact?height*.48:h*.36)
+ normal=Math.min(w/21,height/31.5)*180/Math.PI
+ max=normal*1.25
+ projection.translate(center).scale(fraction===null?normal:Math.min(max,min+fraction*(max-min)))
+ paint()
+}
+function visible(point){
+ return geoDistance(projection.invert(center),point)<Math.PI/2
+}
+function paint(){
+ pending=null
+ const r=projection.scale()
+ b.clearRect(0,0,innerWidth,innerHeight)
+ b.beginPath();b.arc(...center,r,0,Math.PI*2)
+ b.fillStyle='#081d30';b.shadowColor='#4bb2ef80';b.shadowBlur=20;b.fill();b.shadowBlur=0
+ b.strokeStyle='#75b9d6';b.stroke()
+ b.beginPath();mapPath(countries);b.fillStyle='#213e4b';b.fill()
+ relief?.(b,projection,versor.cartesian)
+ b.strokeStyle='#496878';b.lineWidth=.85;b.stroke()
+ b.beginPath();mapPath(grid);b.strokeStyle='#b4dfff12';b.stroke()
+ const shade=b.createRadialGradient(...center,r*.65,...center,r)
+ shade.addColorStop(0,'#00000000');shade.addColorStop(.93,'#00091555');shade.addColorStop(1,'#78c9ff52')
+ b.beginPath();b.arc(...center,r,0,Math.PI*2);b.fillStyle=shade;b.fill()
+ const origin=playback.origin
+ const labelObstacles=['header','nav','footer'].map(selector=>document.querySelector(selector).getBoundingClientRect())
+ countryLabels(b,projection,normal,origin?[origin.lon_deg,origin.lat_deg]:null,labelObstacles)
+ draw()
+}
+function refresh(){
+ if(!pending)pending=requestAnimationFrame(paint)
+}
+function draw(){
+ c.clearRect(0,0,innerWidth,innerHeight)
+ const n=+slider.value
+ const forward=runs[0].direction==='forward'
+ const stamp=playback.stamps[n]
+ const minutes=Math.round(playback.minutes[n]||0)
+ const origin=forward?'Release':'Arrival'
+ const elapsed=n ? Math.floor(minutes/60)+'h '+(minutes%60? minutes%60+'m ':'')+(forward?'since release':'before arrival') : origin
+ document.querySelector('#elapsed').textContent=elapsed
+ const date=document.querySelector('#date')
+ date.dateTime=stamp||''
+ date.textContent=stamp?clock.format(new Date(stamp))+' UTC':'No wind coverage'
+ timeline.style.setProperty('--progress',n/(playback.last||1)*100+'%')
+ slider.setAttribute('aria-valuetext',elapsed)
+ prev.disabled=n===0
+ next.disabled=n===playback.last
+ if(!playback.origin){
+  c.drawImage(base,0,0,innerWidth,innerHeight);return
+ }
+ if(n>0)runs.forEach(run=>{
+  const j=run.pressure_hpa===850?0:1
+  if(!checks[j].checked)return
+  c.strokeStyle=c.fillStyle=checks[j].parentElement.style.color
+  for(const {points} of run.trajectories){
+   if(!points.length)continue
+   const coordinates=points.slice(0,n+1).map(p=>[p.lon_deg,p.lat_deg])
+   c.beginPath();trailPath({type:'LineString',coordinates})
+   c.globalAlpha=.55;c.lineWidth=1.6;c.stroke();c.globalAlpha=1
+   if(coordinates[n] && visible(coordinates[n])){
+    c.beginPath();c.arc(...projection(coordinates[n]),3,0,Math.PI*2);c.fill()
+   }
+  }
+ })
+ const start=[playback.origin.lon_deg,playback.origin.lat_deg]
+ // Mask the combined trails and heads so overlapping parcels fade as one.
+ // Keep a clear core around the marker even when scrubbing or rotating.
+ const showStart=visible(start)
+ const [x,y]=projection(start)
+ c.save()
+ c.globalCompositeOperation='destination-out'
+ if(n>0 && minutes<120){
+  const t=minutes/120
+  c.fillStyle='black'
+  c.globalAlpha=1-t*t*(3-2*t)
+  c.fillRect(0,0,innerWidth,innerHeight)
+  c.globalAlpha=1
+ }
+ if(n>0 && showStart){
+  const core=Math.max(6,projection.scale()*.003+3)
+  const radius=core+Math.min(15,projection.scale()*.016)
+  const fade=c.createRadialGradient(x,y,core,x,y,radius)
+  fade.addColorStop(0,'black')
+  fade.addColorStop(1,'rgba(0,0,0,0)')
+  c.fillStyle=fade
+  c.fillRect(x-radius,y-radius,2*radius,2*radius)
+ }
+ c.globalCompositeOperation='destination-over'
+ drawHeat(n)
+ c.drawImage(base,0,0,innerWidth,innerHeight)
+ c.restore()
+ if(forward && !document.body.classList.contains('lab-open'))paintSelection?.(c)
+ if(showStart){
+  c.fillStyle='white';c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.fill()
+  c.font='bold 13px system-ui';c.fillText(origin,x+10,y+4)
+ }
+}
+
+// Keep the grabbed geographical point under the pointer as the sphere rotates.
+function move(from,to,factor=1,redraw=true){
+ const rotation=versor(projection.rotate())
+ const anchor=versor.cartesian(projection.invert(from))
+ const radius=projection.scale()
+ projection.scale(Math.max(min,Math.min(max,radius*factor)))
+ if(Math.hypot(from[0]-center[0],from[1]-center[1])<=radius &&
+    Math.hypot(to[0]-center[0],to[1]-center[1])<=projection.scale()){
+  const target=versor.cartesian(projection.invert(to))
+  projection.rotate(versor.rotation(versor.multiply(rotation,versor.delta(anchor,target))))
+ }
+ if(redraw)refresh()
+}
+
+// Interpolate in log space so the apparent speed is independent of scale.
+function cancelMotion(){
+ if(motion)cancelAnimationFrame(motion.id)
+ motion=null
+}
+function zoom(at,factor,keyDirection=0){
+ const current=projection.scale()
+ // Reverse immediately when the user changes direction mid-animation.
+ const remaining=motion?.type==='zoom' ? motion.target-current : 0
+ const baseScale=remaining*(factor-1)>0 ? motion.target : current
+ const target=Math.max(min,Math.min(max,baseScale*factor))
+ const active=motion?.type==='zoom'
+ if(!active){
+  cancelMotion()
+  motion={type:'zoom',last:performance.now(),velocity:0}
+ }
+ if(remaining*(factor-1)<0)motion.velocity=0
+ Object.assign(motion,{target,at,keyboard:!!keyDirection,held:keyDirection,started:performance.now()})
+ if(active)return
+ function tick(now){
+  const dt=Math.max(0,Math.min(50,now-motion.last))
+  motion.last=now
+  const r=projection.scale()
+  // Advance a held key every frame, independently of OS key-repeat timing.
+  if(motion.held && now-motion.started>150){
+   motion.target=Math.max(min,Math.min(max,motion.target*Math.exp(motion.held*dt*.00085)))
+  }
+  const gap=Math.log(motion.target/r)
+  const done=Math.abs(gap)*r<.25
+  let change=gap*(1-Math.exp(-dt/85))
+  if(motion.keyboard){
+   // Critically damped motion in log scale preserves speed across successive taps.
+   const rate=1/72, decay=Math.exp(-rate*dt)
+   const slope=motion.velocity-rate*gap
+   change=gap-(gap-slope*dt)*decay
+   motion.velocity=(motion.velocity-rate*slope*dt)*decay
+  }
+  const next=done?motion.target:r*Math.exp(change)
+  move(motion.at,motion.at,next/r,false)
+  if(done)projection.scale(motion.target)
+  paint()
+  if(done)motion=null
+  else motion.id=requestAnimationFrame(tick)
+ }
+ motion.id=requestAnimationFrame(tick)
+}
+function fly(target,rotation){
+ cancelMotion()
+ const start=performance.now(),r=projection.scale()
+ const turn=versor.interpolate(projection.rotate(),rotation)
+ const duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?1:850
+ function tick(now){
+  const t=Math.min(1,Math.max(0,(now-start)/duration))
+  const u=t*t*(3-2*t)
+  projection.scale(t===1?target:r*Math.pow(target/r,u)).rotate(t===1?rotation:turn(u))
+  paint()
+  if(t===1)motion=null
+  else motion.id=requestAnimationFrame(tick)
+ }
+ motion={target,type:'fly',id:requestAnimationFrame(tick)}
+}
+function gesture(){
+ const [a,b]=pointers.values()
+ if(!b)return [a,1]
+ return [[(a[0]+b[0])/2,(a[1]+b[1])/2],Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]))]
+}
+canvas.onpointerdown=e=>{
+ cancelMotion()
+ canvas.setPointerCapture(e.pointerId)
+ pointers.set(e.pointerId,[e.clientX,e.clientY])
+}
+canvas.onpointermove=e=>{
+ if(!pointers.has(e.pointerId))return
+ const [from,span]=gesture()
+ pointers.set(e.pointerId,[e.clientX,e.clientY])
+ const [to,next]=gesture()
+ move(from,to,next/span)
+}
+canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>pointers.delete(e.pointerId)
+// Safari exposes trackpad pinch as a cumulative gesture scale.
+let pinchScale=null
+canvas.addEventListener('gesturestart',e=>{
+ e.preventDefault()
+ pinchScale=e.scale
+},{passive:false})
+canvas.addEventListener('gesturechange',e=>{
+ e.preventDefault()
+ if(pinchScale && e.scale>0 && pointers.size<2){
+  const at=Number.isFinite(e.clientX)?[e.clientX,e.clientY]:center
+  zoom(at,e.scale/pinchScale)
+ }
+ pinchScale=e.scale
+},{passive:false})
+canvas.addEventListener('gestureend',()=>{pinchScale=null})
+
+canvas.addEventListener('wheel',e=>{
+ e.preventDefault()
+ if(!e.deltaY || pinchScale!==null)return
+ const at=[e.clientX,e.clientY]
+ const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)
+ zoom(at,Math.exp(-delta*(e.ctrlKey ? .009 : .0025)))
+},{passive:false})
+document.querySelector('#world').onclick=()=>fly(min,projection.rotate())
+function reset(){fly(normal,home)}
+document.querySelector('#reset').onclick=reset
+window.addEventListener('keydown',e=>{
+ if(e.altKey || e.defaultPrevented)return
+ if(!e.ctrlKey && !e.metaKey && e.target!==canvas)return
+ const direction=['+','='].includes(e.key)?1:e.key==='-'?-1:0
+ if(!direction)return
+ e.preventDefault()
+ if(!e.repeat)zoom(center,Math.pow(1.12,direction),direction)
+})
+function releaseZoom(){
+ if(motion?.keyboard)motion.held=0
+}
+window.addEventListener('blur',releaseZoom)
+window.addEventListener('keyup',e=>{
+ if(['+','=','-','Control','Meta'].includes(e.key))releaseZoom()
+})
+canvas.onkeydown=e=>{
+ if(!e.shiftKey && ['ArrowLeft','ArrowRight'].includes(e.key))return
+ const shifts={ArrowLeft:[40,0],ArrowRight:[-40,0],ArrowUp:[0,40],ArrowDown:[0,-40]}
+ if(shifts[e.key])cancelMotion()
+ if(shifts[e.key])move(center,center.map((v,i)=>v+shifts[e.key][i]))
+ else if(e.key==='Home')reset()
+ else return
+ e.preventDefault()
+}
+function playing(active){
+ const action=active?'Pause':'Play'
+ button.setAttribute('aria-label',action)
+ button.title=action+' (Space)'
+}
+function stop(){
+ cancelAnimationFrame(frame)
+ frame=null
+ playing(false)
+}
+function togglePlayback(){
+ if(frame)return stop()
+ if(!playback.last)return
+ if(+slider.value===playback.last)slider.value=0
+ const start=performance.now()-playback.minutes[+slider.value]*5
+ playing(true)
+ function tick(){
+  const n=playback.nearest((performance.now()-start)/5)
+  if(+slider.value!==n || !n){slider.value=n;draw()}
+  if(n===playback.last)stop()
+  else frame=requestAnimationFrame(tick)
+ }
+ tick()
+}
+button.onclick=togglePlayback
+window.addEventListener('keydown',e=>{
+ if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return
+ if(e.target.closest('button,input[type=checkbox],textarea,[contenteditable]'))return
+ e.preventDefault()
+ if(!e.repeat)togglePlayback()
+})
+function step(delta){
+ stop()
+ if(!playback.last)return
+ const i=+slider.value
+ const target=playback.nearest(playback.minutes[i]+delta)
+ slider.value=target===i?Math.max(0,Math.min(playback.last,i+Math.sign(delta))):target
+ draw()
+}
+window.addEventListener('keydown',e=>{
+ if(e.defaultPrevented||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.key!=='ArrowLeft' && e.key!=='ArrowRight')return
+ if(e.target.closest('textarea,select,input:not([type=range]):not([type=checkbox]),[contenteditable]'))return
+ e.preventDefault()
+ step(e.key==='ArrowLeft'?-60:60)
+})
+prev.onclick=()=>step(-60)
+next.onclick=()=>step(60)
+slider.oninput=()=>{stop();draw()}
+checks.forEach(el=>el.onchange=draw)
+window.onresize=resize
+resize()
+selectDirection(true)
+{
+ const {tracker}=await import('./tracker.js')
+ paintSelection=tracker({canvas,projection,draw,checks,stop,open:params.has('track'),run(results){
+  tracked=results
+  checks.forEach((check,i)=>{check.checked=results.some(r=>r.pressure_hpa===[850,700][i])})
+  selectDirection(true)
+  paint()
+  togglePlayback()
+ }})
+ draw()
+}
+</script>
+</body>

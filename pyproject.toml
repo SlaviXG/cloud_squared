@@ -1,0 +1,15 @@
+[project]
+name = "cloud-squared"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "jsonschema[format-nongpl]>=4.20"]
+
+[project.optional-dependencies]
+netcdf = ["xarray>=2024.1", "scipy>=1.12", "h5netcdf>=1.3", "h5py>=3.10"]
+pde = ["torch>=2.4"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.9"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
