@@ -60,7 +60,7 @@ export function parcelHeat() {
           buffer.restore()
         }
         if (right<=left || bottom<=top) continue
-        ctx.globalAlpha = .78*level.fade
+        ctx.globalAlpha = .72*level.fade
         ctx.drawImage(surface,left,top,right-left,bottom-top,left,top,right-left,bottom-top)
       }
       ctx.restore()
