@@ -75,7 +75,7 @@ def test_valid_spec_passes_through():
         lons = [p["lon_deg"] for p in spec["initial_particles"]]
         assert -6 < min(lons) and max(lons) < 2
     call = client.calls[0]
-    assert call["model"] == "claude-opus-5-5"
+    assert call["model"] == "claude-sonnet-5-5"
     assert call["tools"][0]["name"] == "propose_experiments"
     assert call["max_tokens"] <= 4096
     assert "tool_choice" not in call

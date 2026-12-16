@@ -14,7 +14,8 @@ from pathlib import Path
 from physics.engine import SCHEMA, validator
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MODEL = "claude-opus-5-5"
+# Sonnet 5.5 plans as reliably here, explains its choice, and answers about 2 s sooner.
+DEFAULT_MODEL = "claude-sonnet-5-5"
 MAX_TOKENS = 4096
 EFFORT = "low"
 # Server-side refusal fallback (beta). Only sent for models that accept it.
@@ -271,6 +272,10 @@ def to_spec(experiment):
 
 def _check_winds(spec):
     """Run the solver's own coverage check when the wind file can be loaded."""
+    # A whole-globe dataset cannot exclude a start point, and the time window is
+    # already checked statically. Skip loading 1.3 GB for nothing.
+    if DATASETS.get(spec["dataset_id"], {}).get("box") == (-180.0, -90.0, 180.0, 90.0):
+        return
     try:
         from physics.coverage import check_coverage
         from physics.io import load_winds

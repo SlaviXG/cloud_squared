@@ -9,7 +9,7 @@ The planner turns a plain-language question into `ExperimentSpec` objects with o
 
    ```sh
    ANTHROPIC_API_KEY=...
-   # optional, default claude-opus-5-5
+   # optional, default claude-sonnet-5-5
    CLOUD2_PLANNER_MODEL=claude-opus-5-5
    ```
 
