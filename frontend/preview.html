@@ -5,6 +5,7 @@
 <title>Cloud² · Atmospheric transport</title>
 <link rel="stylesheet" href="./preview.css">
 <link rel="stylesheet" href="./chat.css">
+<link rel="stylesheet" href="./cloud-activity.css">
 </head><body class="booting">
 <canvas tabindex="0" aria-label="Drag or use Shift plus arrow keys to rotate Earth. Left and right step one hour. Scroll or pinch to zoom. Home resets the view. Space plays or pauses."></canvas>
 <header>
@@ -157,6 +158,8 @@ const forwardButton=document.querySelector('#forward'), backwardButton=document.
 const crossings=countryIndex(countries)
 const runCoverage=new WeakMap()
 const pathCoordinates=new WeakMap()
+// Bright tail length and its bands, as shares of the tail. Bands overlap, so the head is brightest.
+const TAIL_MINUTES=12*60, TAIL_BANDS=[1,.5,.2]
 const heat=parcelHeat()
 function drawHeat(n){
  if(!n)return
@@ -191,7 +194,7 @@ function windLegend(){
 }
 let syntheticForward=true
 let syntheticLayers=[true,true]
-const syncLab=mountLab('forward',params.has('lab'),draw,toggleSample,openLocalRun)
+const syncLab=mountLab('forward',params.has('lab'),draw,toggleSample,openLocalRun,()=>{delete customRuns.sample;setHistorical(true)})
 function toggleSample(){
  setHistorical(!historical)
 }
@@ -373,24 +376,53 @@ function draw(){
  // Parcels grow in from the release point over the first stretch of the run.
  const ramp=closeView()?10:120
  const release=time<ramp?smooth(time/ramp):1
- if(time>0)runs.forEach(run=>{
-  const j=run.pressure_hpa===850?0:1
-  const shown=levelFades[j].at(now)
-  if(shown<=.002)return
-  c.strokeStyle=c.fillStyle=checks[j].parentElement.style.color
-  for(const {points} of run.trajectories){
-   if(!points.length)continue
-   // Smooth display curve through the stored points. The head follows the same curve.
-   if(!pathCoordinates.has(points))pathCoordinates.set(points,smoothTrajectory(points.map(p=>[p.lon_deg,p.lat_deg])))
-   const {coordinates,head}=pathCoordinates.get(points).upTo(n,fraction)
-   c.beginPath();trailPath({type:'LineString',coordinates})
-   c.globalAlpha=.55*shown;c.lineWidth=1.6;c.stroke();c.globalAlpha=shown
-   if(head && visible(head)){
-    c.beginPath();c.arc(...projection(head),3*(.45+.55*release),0,Math.PI*2);c.fill()
+ // Trails: a faint full path shows the corridor, a bright fading tail over the last
+ // TAIL_MINUTES shows motion, and additive blending makes dense flow glow instead of
+ // piling into a solid block. One path per level and band keeps this to a few strokes.
+ if(time>0){
+  const stepMinutes=(playback.minutes[1]-playback.minutes[0])||10
+  const tailSteps=Math.max(1,Math.round(TAIL_MINUTES/stepMinutes))
+  c.save()
+  c.globalCompositeOperation='lighter'
+  c.lineJoin=c.lineCap='round'
+  runs.forEach(run=>{
+   const j=run.pressure_hpa===850?0:1
+   const shown=levelFades[j].at(now)
+   if(shown<=.002)return
+   c.strokeStyle=c.fillStyle=checks[j].parentElement.style.color
+   const curves=[]
+   for(const {points} of run.trajectories){
+    if(!points.length)continue
+    // Smooth display curve through the stored points. The head follows the same curve.
+    if(!pathCoordinates.has(points))pathCoordinates.set(points,smoothTrajectory(points.map(p=>[p.lon_deg,p.lat_deg])))
+    const curve=pathCoordinates.get(points)
+    curves.push({...curve.upTo(n,fraction),samples:curve.samples})
    }
-   c.globalAlpha=1
-  }
- })
+   const dense=curves.length>40
+   c.beginPath()
+   for(const {coordinates} of curves)trailPath({type:'LineString',coordinates})
+   c.globalAlpha=(dense?.14:.3)*shown;c.lineWidth=1.1;c.stroke()
+   for(const share of TAIL_BANDS){
+    c.beginPath()
+    for(const {coordinates,samples} of curves){
+     const keep=Math.max(2,Math.round(tailSteps*share*samples)+1)
+     trailPath({type:'LineString',coordinates:coordinates.slice(-keep)})
+    }
+    c.globalAlpha=(dense?.24:.32)*shown;c.lineWidth=dense?1.7:1.9;c.stroke()
+   }
+   const size=(dense?2.6:3)*(.45+.55*release)
+   for(const [radius,alpha] of [[size*2.6,.12],[size,.95]]){
+    c.beginPath()
+    for(const {head} of curves){
+     if(!head || !visible(head))continue
+     const [hx,hy]=projection(head)
+     c.moveTo(hx+radius,hy);c.arc(hx,hy,radius,0,Math.PI*2)
+    }
+    c.globalAlpha=alpha*shown;c.fill()
+   }
+  })
+  c.restore()
+ }
  const start=[playback.origin.lon_deg,playback.origin.lat_deg]
  // Mask the combined trails and heads so overlapping parcels fade as one.
  // Keep a clear core around the marker even when scrubbing or rotating.
@@ -419,7 +451,10 @@ function draw(){
  if(wind && Math.max(...windAlpha)>.002){
   // Under destination-over, earlier layers stay on top: streaks, borders, then speed colours.
   // The streaks follow the visible level; the speed colours crossfade between levels.
-  c.globalAlpha=Math.min(1,windAlpha[0]+windAlpha[1])
+  // Once parcels are moving they lead and the wind steps back to context.
+  const parcels=time>0?release:0
+  const streakShare=1-.6*parcels, colourShare=1-.28*parcels
+  c.globalAlpha=Math.min(1,windAlpha[0]+windAlpha[1])*streakShare
   flow?.draw(c,projection,{level:windLevel(),date:stamp})
   c.globalAlpha=1
   if(windShown())c.drawImage(over,0,0,innerWidth,innerHeight)
@@ -427,7 +462,7 @@ function draw(){
   const [top,under]=windLevel()===850?[0,1]:[1,0]
   const layers=[[top,windAlpha[top]],[under,Math.min(1,windAlpha[under]*(1+windAlpha[top]))]]
   for(const [i,opacity] of layers)if(opacity>.002)
-   wind.draw(c,projection,versor.cartesian,{level:[850,700][i],date:stamp,opacity})
+   wind.draw(c,projection,versor.cartesian,{level:[850,700][i],date:stamp,opacity:opacity*colourShare})
  }
  c.drawImage(base,0,0,innerWidth,innerHeight)
  c.restore()
@@ -673,10 +708,10 @@ windBytes.then(async buffer=>{
 }).catch(console.warn).finally(()=>{if(!loader.classList.contains('done'))loaded()})
 // Ask Claude: it proposes specs, the local solver runs them, the globe replays them.
 if(import.meta.env.DEV){
- const [{mountChat},{runAndWait}]=await Promise.all([import('./chat.js'),import('./local-runs.js')])
+ const [{mountChat},{runAndWait},{pokeCloudActivity}]=await Promise.all([import('./chat.js'),import('./local-runs.js'),import('./cloud-activity.js')])
  let last
  mountChat({
-  submit:async specs=>{last=await runAndWait(specs);return last.results},
+  submit:async specs=>{const run=runAndWait(specs);pokeCloudActivity();last=await run;return last.results},
   onResults:()=>openLocalRun(last.results,last.record)
  })
 }
