@@ -686,6 +686,15 @@ window.addEventListener('keydown',e=>{
  releaseFocus()
  step(e.key==='ArrowLeft'?-1:1)
 },true)
+// F toggles fullscreen for presenting: the page itself goes fullscreen, so no browser chrome slides in.
+window.addEventListener('keydown',e=>{
+ if(e.code!=='KeyF'||e.repeat||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||typing(e.target))return
+ e.preventDefault()
+ releaseFocus()
+ if(document.fullscreenElement)document.exitFullscreen?.()
+ else document.documentElement.requestFullscreen?.({navigationUI:'hide'}).catch(()=>{})
+})
+document.addEventListener('fullscreenchange',()=>resize())
 prev.onclick=()=>step(-1)
 next.onclick=()=>step(1)
 slider.oninput=()=>{stop();playhead=null;draw()}
