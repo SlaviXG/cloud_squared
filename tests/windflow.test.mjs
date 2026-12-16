@@ -116,3 +116,94 @@ test('sampleWind reads the regional ERA5 sample', {skip: !existsSync(`${sample}.
   assert.ok(max > 3 && max <= header.max_speed_ms + 1e-9, `max ${max}`)
   assert.equal(sampleWind(header, data, 0, 0, header.east + 1, header.north), null)
 })
+
+// Global 90° grid with a uniform wind, like the global ERA5 header (wrap column at ±180).
+function globalField(u, v) {
+  const header = {
+    levels_hpa: [850], times_utc: ['2024-03-28T12:00:00Z', '2024-03-28T13:00:00Z'],
+    west: -180, east: 180, north: 90, south: -90, nx: 5, ny: 3, scale_ms: 0.5,
+  }
+  const data = new Int8Array(2 * 5 * 3 * 2)
+  for (let i = 0; i < data.length; i += 2) { data[i] = u * 2; data[i + 1] = v * 2 }
+  return {header, data}
+}
+
+// Records every drawn segment so long jumps across the screen can be measured.
+function recordingContext() {
+  const segments = []
+  let x = 0, y = 0
+  return {
+    segments,
+    setTransform() {}, clearRect() {}, beginPath() {}, stroke() {}, drawImage() {},
+    moveTo(a, b) { x = a; y = b },
+    lineTo(a, b) { segments.push([x, y, a, b]); x = a; y = b },
+  }
+}
+
+const longest = segments => segments.reduce((m, [a, b, c, d]) => Math.max(m, Math.hypot(c - a, d - b)), 0)
+
+function withFlow(field, run) {
+  const layer = recordingContext()
+  globalThis.document = {createElement: () => ({width: 0, height: 0, getContext: () => layer})}
+  globalThis.innerWidth = 1280; globalThis.innerHeight = 800
+  try {
+    run(windFlow(field.header, field.data.buffer), layer, new Date('2024-03-28T12:30:00Z'))
+  } finally {
+    delete globalThis.document
+  }
+}
+
+test('windFlow never draws long jumps while zooming and turning', {skip: !globalThis.process}, () => {
+  withFlow(globalField(30, 10), (flow, layer, date) => {
+    const projection = orthographic().rotate([-5, -37]).scale(600).translate([640, 400])
+    const ctx = fakeContext()
+    let worst = 0, drawn = 0
+    for (let i = 0; i < 400; i++) {
+      // Zooming changes the streak count; turning moves the visible hemisphere.
+      projection.scale([600, 250, 900, 400][Math.floor(i / 7) % 4]).rotate([-5 + i * 0.7, -37 + (i % 50) * 0.3])
+      layer.segments.length = 0
+      flow.draw(ctx, projection, {level: 850, date})
+      worst = Math.max(worst, longest(layer.segments))
+      drawn += layer.segments.length
+    }
+    assert.ok(drawn > 10000, `few streaks: ${drawn}`)
+    assert.ok(worst < 80, `segment of ${worst.toFixed(1)} px`)
+  })
+})
+
+test('windFlow carries streaks across the date line', {skip: !globalThis.process}, () => {
+  // Centred on 180°, a west wind moves streaks rightwards across the screen centre. Tails are
+  // drawn newest first, so a moving segment runs from larger to smaller x. Just east of the
+  // centre, streaks that crossed the date line should be as dense as just west of it.
+  withFlow(globalField(40, 0), (flow, layer, date) => {
+    const projection = orthographic().rotate([-180, 0]).scale(800).translate([640, 400])
+    let east = 0, west = 0
+    for (let i = 0; i < 100; i++) {
+      layer.segments.length = 0
+      flow.draw(fakeContext(), projection, {level: 850, date})
+      assert.ok(longest(layer.segments) < 80)
+    }
+    for (const [a, , c] of layer.segments) {
+      if (a - c <= 0.5) continue
+      if (c >= 640 && a < 720) east++
+      if (a < 640 && c >= 560) west++
+    }
+    assert.ok(west > 200, `few streaks: ${west}`)
+    assert.ok(east > west * 0.8, `east of the date line ${east}, west ${west}`)
+  })
+})
+
+test('windFlow streaks pass over a pole without jumps', {skip: !globalThis.process}, () => {
+  withFlow(globalField(20, 40), (flow, layer, date) => {
+    const projection = orthographic().rotate([0, -90]).scale(500).translate([640, 400])
+    let worst = 0, drawn = 0
+    for (let i = 0; i < 200; i++) {
+      layer.segments.length = 0
+      flow.draw(fakeContext(), projection, {level: 850, date})
+      worst = Math.max(worst, longest(layer.segments))
+      drawn += layer.segments.length
+    }
+    assert.ok(drawn > 5000, `few streaks: ${drawn}`)
+    assert.ok(worst < 80, `segment of ${worst.toFixed(1)} px`)
+  })
+})

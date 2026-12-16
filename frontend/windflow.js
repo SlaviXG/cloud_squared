@@ -11,6 +11,9 @@ const PIXELS_PER_MS = 0.2 // screen pixels per 60 fps frame per m/s, at any zoom
 const COLOR = '235,245,255'
 const ALPHA = 0.45
 const WIDTH = 0.9
+// A tail segment longer than this is not one frame of motion (at most 3 frames x 0.2 px x
+// ~100 m/s = 60 px), so it is never drawn. Guards against any stale or wrapped point.
+const MAX_SEGMENT = 80
 
 // Sampler over the packed grid: bilinear in space, linear in time, hour clamped.
 function makeSampler(header, data) {
@@ -119,7 +122,12 @@ export function windFlow(header, buffer) {
     const grid = 16
     for (let j = 0; j < grid; j++) for (let i = 0; i < grid; i++)
       if (screenToLonLat((i + 0.5) * w / grid, (j + 0.5) * h / grid)) hits++
-    count = Math.min(MAX_PARTICLES, Math.round(hits / (grid * grid) * w * h / PIXELS_PER_PARTICLE))
+    const wanted = Math.min(MAX_PARTICLES, Math.round(hits / (grid * grid) * w * h / PIXELS_PER_PARTICLE))
+    // Streaks dropped by a zoom or turn are killed. The tail ring head is shared, so a streak
+    // left idle and then revived would join its new point to slots from an earlier life
+    // anywhere on the globe: the long "teleport" lines seen while zooming.
+    for (let i = wanted; i < count; i++) { len[i] = 0; age[i] = 1 << 30 }
+    count = wanted
     return true
   }
 
@@ -188,8 +196,12 @@ export function windFlow(header, buffer) {
       if (a <= life[i]) {
         if (sampler.at(lon[i], lat[i], wind) && onScreen(lon[i], lat[i])) {
           const cl = Math.max(0.05, Math.cos(lat[i] * DEG))
-          lon[i] += wind[0] * f / cl
-          lat[i] += wind[1] * f
+          let lo = lon[i] + wind[0] * f / cl, la = lat[i] + wind[1] * f
+          // Over a pole: come down the other side. Then wrap at the date line, so a global
+          // grid keeps carrying the streak instead of stopping it at 180°.
+          if (la > 90) { la = 180 - la; lo += 180 } else if (la < -90) { la = -180 - la; lo += 180 }
+          lon[i] = lo - 360 * Math.floor((lo + 180) / 360)
+          lat[i] = la
         } else age[i] = life[i]
       }
       write(i)
@@ -225,7 +237,7 @@ export function windFlow(header, buffer) {
         for (let j = j0; j <= top; j++) {
           const n = base + j
           if (!ok[n]) { pen = false; continue }
-          if (pen) g.lineTo(sx[n], sy[n])
+          if (pen && Math.abs(sx[n] - sx[n - 1]) + Math.abs(sy[n] - sy[n - 1]) <= MAX_SEGMENT) g.lineTo(sx[n], sy[n])
           else { g.moveTo(sx[n], sy[n]); pen = true }
         }
       }
