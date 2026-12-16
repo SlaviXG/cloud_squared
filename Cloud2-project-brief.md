@@ -65,11 +65,11 @@ Official [Modal budgets](https://modal.com/docs/guide/budgets) describe a worksp
 |---|---|---|
 | Python engine | Euler and midpoint RK2, forward/backward fixed-pressure particle advection, JSON contracts | Full-window historical replay |
 | ERA5 | Checked-in one-hour wind subset at 700 and 850 hPa | Full regional wind window for the Easter case |
-| Globe | Vite and D3 globe, four synthetic playback fixtures, pressure toggles, experiment drafts and a local synthetic track endpoint | Historical result loading, saved runs and deployed submissions |
+| Globe | Vite and D3 globe, four synthetic playback fixtures, a saved one-hour ERA5 pair, pressure toggles, experiment drafts and a local synthetic track endpoint | Full-window historical runs, run library and deployed submissions |
 | Modal | Scaling matrix and integration plan | Credits-only worker, real workloads and measured performance |
 | Models | Local preset experiment proposals | One bounded research agent with OpenAI or Anthropic adapters |
 
-The browser can replay saved results from the JSON contract. During local development, Vite also exposes `/api/track`, which invokes `physics.track` against synthetic winds. The production build serves the playback assets. The ERA5 sample runs separately through the Python CLI. Observation overlays and parcel tracks come from independent inputs.
+The browser can replay saved results from the JSON contract. During local development, Vite also exposes `/api/track`, which invokes `physics.track` against synthetic winds. The production build serves the playback assets. The globe reads the [two saved ERA5 results](data/arco-smoke.results.json). The Python suite recomputes them against the bundled NetCDF and checks every point. Observation overlays and parcel tracks come from independent inputs.
 
 Reported one-hour real ERA5 test: start 35°N, 0°E at 00 UTC on 30 March 2024, six ten-minute RK2 steps. 850 hPa endpoint 0.32450°E, 35.04594°N; 700 hPa endpoint 0.59648°E, 35.30731°N. This is a data/engine smoke test, not evidence of the full Saharan route.
 
@@ -214,51 +214,88 @@ The recalled insight: the convolution operation used in CNNs is also useful for 
 
 Earlier discussion found indexed source associated with Claire's example, but full repository contents and access status were not established. The Imperial training repository's visibility was unconfirmed. The coding agent should inspect the actual repositories and licence before reusing code. Use them as conceptual references, not a dependency that blocks the particle MVP. A future Eulerian GPU solver could be a separate model type with equivalent-condition comparisons.
 
-## 4. Development architecture — parallel coding first
+## 4. Development architecture — parallel coding and integration
 
-The clarified meaning of “subagents” is **coding agents building independent components**, not a team of scientific LLM agents. Scientific workload parallelism comes after integration. One research agent is enough once a real workflow exists.
+**Next milestone.** Edit one experiment on the globe, submit it locally, and reopen the result after a reload. Today the draft exports JSON, Draw area uses the synthetic-only `/api/track` dev route, and ERA5 playback loads a saved result. The Python engine and the existing player can serve all three.
 
 ```mermaid
-flowchart TD
-    L[Project lead: contracts and scientific review] --> S[Scientific engine agent]
-    L --> D[Data engineering agent]
-    L --> M[Modal infrastructure agent]
-    L --> F[Visualisation agent]
-    L --> T[Testing and benchmark agent]
-    S --> I[One integrated end-to-end workflow]
-    D --> I
-    M --> I
-    F --> I
-    T --> I
-    I --> P[Parallel scientific experiments]
-    P --> A[Optional single research agent]
+flowchart LR
+    UI[Globe draft] -->|specs| API[Local experiment API]
+    AI[Optional OpenAI or Anthropic planner] -.->|reviewed edits| UI
+    API --> V[Schema and data coverage checks]
+    V --> L[Local batch runner]
+    V -.-> G[Credit and workload checks]
+    G -.-> M[Modal workers]
+    D[Versioned wind subset] --> L
+    D -.-> M
+    L --> R[Results and run metadata]
+    M -.-> R
+    R --> P[Globe replay and comparison]
+    R --> S[Region and time-window scoring]
 ```
 
-Use separate branches or Git worktrees and non-overlapping directories. One integrator owns shared contracts and merging. Agents should develop against agreed fixtures, not wait for each other to finish. Avoid letting agents independently choose incompatible models, schemas, libraries or coordinate conventions.
+Solid arrows show the target local workflow. Dashed arrows show optional integrations. The following tasks can start together once the integrator publishes a sample request, response and error.
 
-### 4.1 Workstreams and handoff instructions
+| Priority and owner | Work left | Acceptance check |
+|---|---|---|
+| First · Integration | Add the local submit, status, list and result routes in section 6.3a. Store requests, input versions, statuses, timings and results by ID. | Reload an experiment by ID. A repeated submission with the same ID and inputs reuses the run. Reject conflicting IDs and keep failures visible. |
+| First · Execution and data | Stage a regional ERA5 subset for both levels. Check spatial and UTC coverage, missing values, terrain assumptions and provenance. | Run one matched historical pair with a declared window. Reject uncovered requests before launch. The one-hour Algeria sample supports only its own small window. |
+| First · Globe | Send reviewed drafts and drawn selections through the same contract. Let users reopen and compare results. | Match IDs, pressure, direction and UTC across submission and playback. Show actual progress, stopped paths and the data source. |
+| First · Verification | Test the routes against fixtures. Define target regions and time windows before inspecting trajectories. Implement the section 7 scoring and repeatable timing comparison. | Count each completed hit once, show incomplete paths separately and reproduce the results after reload. |
+| Conditional · Execution | Add the shared admission controller, cancellation and Modal adapter after local replay works. | Test refusal, reservation and cancellation locally. Run a small remote parity check only after the owner and provider confirm coverage. |
+| Optional · Integration | Add one planner behind interchangeable OpenAI and Anthropic adapters. | A reviewed proposal respects locked fields and calls the same API. Keep manual operation available. |
 
-| Workstream | Owns | First deliverable | Acceptance criteria |
-|---|---|---|---|
-| Scientific engine agent | `physics/` | Pure Python function integrating a single parcel and then a vectorised ensemble | Analytical tests pass; explicit assumptions, units, signed time steps and boundary status; no hidden AI-generated trajectories |
-| Data engineering agent | `data/` | Small validated wind fixture, then historical regional subset | Inspect metadata, levels, coordinates, timestamp range, missing values, memory size; cache once; clear data manifest |
-| Modal infrastructure agent | `infrastructure/` | Remote dummy function, shared file access and parallel dummy tasks | Remote execution, results with IDs, repeatable resource settings, actual timing and failure reporting; real engine integration later |
-| Visualisation agent | `frontend/` | Synthetic fixture animates on a geographical map | Big-screen 16:9, smooth playback, level legend, zoom/pan, time direction and synthetic-data label; swap fixture for real output |
-| Testing/benchmark agent | `tests/`, `benchmarks/` | Independent analytical fixtures and timing harness | Tolerances, reproducible workload, numerical comparison, wall-time measurements and no fabricated speedups |
-| Project lead/integrator | `contracts/`, app integration, decisions | Shared contracts and a working vertical slice | Understand the physics; resolve integration issues; sign off results and pitch |
+### 4.1 One integrator and three coding agents
 
-If only a few coding agents are available, combine data + infrastructure, and testing + integration. Preserve the frontend and scientific engine as separate workstreams. Do not spend the first hour designing a complex agent framework.
+The integrator assigns each task to one worktree at the same base commit. Codex and Claude contributors read [AGENTS.md](AGENTS.md) and this brief. Each can work from the same saved requests and results without waiting for another model's chat history. One person or agent owns each file during a round.
 
-### 4.2 Proposed shared contract (freeze this early)
+| Owner | First round | Next handoff |
+|---|---|---|
+| Integration | Own `contracts/`, the shared ERA5 result pair, this brief and merges | Publish the base commit, fixture paths, allowed files and acceptance checks to each contributor |
+| Execution | Own `physics/`. Run independent experiments concurrently and preserve request order | Check regional wind coverage in `data/` with the integrator before computing a longer run |
+| Globe | Own `frontend/`. Replay the same pair on a single UTC clock and label its source | Capture the experiment panel, playback and pressure toggles at desktop and phone widths |
+| Verification | Own `tests/` and benchmark code. Check concurrency, serial parity and each saved ERA5 point | Reproduce UI issues independently, compare fixed workloads and report incomplete trajectories |
 
-This is a suggested interface, not an already implemented API. Agree on it before dispatching agents. Keep the core solver independent of Modal and any web framework.
+**Synchronization.** Start from a known passing revision. Create one branch per worktree, for example `git worktree add -b parallel/globe ../cloud2-globe main` with a fresh branch name for each round. The integrator publishes schema changes and matching fixtures first. If a field or unit needs changing, stop the affected work and agree the contract before resuming. Each contributor returns a Conventional Commit hash, changed files, checks run, failures and any assumptions. The integrator reviews the diffs, brings in execution and data before their consumers, then runs the checks on the combined revision. Share the tested commit as the next base. A local commit and a GitHub push are separate checkpoints.
+
+**London time, 16 December.** By 13:00 integrate the one-hour pair and record any visual issues. Lunch runs 13:00–14:00. At 14:00 work in parallel on regional coverage, globe QA and serial versus parallel measurements. At 14:40 decide whether a longer historical replay and one optional research agent fit the remaining time. At 15:20 select the best validated build for rehearsal. Freeze at 16:00 and submit the GitHub repo and two-minute demo by 16:30. Use the saved one-hour check and clearly labelled synthetic example if the full case is still pending.
+
+### 4.2 Shared experiment contract
+
+The existing [request](contracts/ExperimentSpec.schema.json) and [result](contracts/ExperimentResult.schema.json) schemas define the handoff. The [local Python API](physics/io.py) supports the following calls.
 
 ```python
-# Conceptual interface
-load_winds(dataset_id, pressure_hpa) -> WindField
-simulate(experiment, wind_field) -> ExperimentResult
-run_experiments(experiments) -> iterable_of_results
+load_winds(dataset_id, pressure_hpa)
+simulate(experiment, wind_field)
+run_experiments(experiments, workers=2)
 ```
+
+**Runtime parallelism.** Start with a matched 850 and 700 hPa pair. Keep all RK2 steps for a trajectory sequential. A single caller loads and caches each dataset and pressure level. With 2–8 workers, threads can simulate independent requests concurrently. The iterator returns results in request order, so a slow first run can delay later results. The default is one worker. Keep submitted inputs immutable, correlate by experiment ID and compare numerical outputs before measuring time. Only claim a speedup after measuring identical workloads. The browser replays the saved pair without launching workers.
+
+**Future scaling.** After the credits-only preflight, a Modal coordinator could distribute whole experiments using the same specs and solver. Start with one approved task and compare it to local output before increasing concurrency. Keep the proposed 400-run matrix behind the gates in section 7. One optional research agent can propose the same typed requests through either an OpenAI or Anthropic adapter. All submissions share the admission controller in this brief. Check each provider's coverage separately.
+
+**Local timing check, 16 December.** On the included two-parcel ERA5 pair, median wall time was 3.85 ms with one worker and 4.03 ms with two. Each mode had one warm-up and ten measured batches, alternating order. This included local wind loading and simulation, excluded JSON encoding and rendering, and produced identical outputs after removing timings. Keep serial execution as the default for small requests. Re-measure on the regional workload.
+
+### 4.3 Integration and visual checks
+
+Run these from the project root with the Python extras and frontend dependencies installed.
+
+```sh
+.venv/bin/python -m pytest -q
+.venv/bin/python contracts/check.py
+node --test tests/*.test.mjs
+npm --prefix frontend run build
+npm --prefix frontend run offline
+```
+
+For interactive runs start `npm --prefix frontend run dev` and open [the globe](http://127.0.0.1:5173/preview.html) or [the ERA5 sample](http://127.0.0.1:5173/preview.html?era5). If the server is unavailable, open `frontend/dist/cloud2.html` directly in Chrome. It embeds the map and saved results. Draw area requires the local server. Rebuild the offline file after changes or a normal production build.
+
+1. Run `npm --prefix frontend run screenshots` with Chrome installed to rebuild the offline globe and capture the initial forward, experiment and ERA5 screens in `frontend/dist/screenshots/`. The command requests 1920 × 1080 and 390 × 844 windows. Set `CHROME_BIN` for a custom Chrome path. When headless Chrome is unavailable, use desktop window capture. Record the actual viewport, revision, scenario and UTC frame. Keep review images local.
+2. Check synthetic Forward and Backward at the start, midpoint and end. Toggle each pressure, scrub backwards and verify the UTC direction. Open, drag and close Experiment. Check labels, layer colours, clipped controls and keyboard access.
+3. Select **View ERA5 sample**. Step from 00:00 to 01:00 UTC in six ten-minute intervals on 30 March 2024. Check both paths, pressure toggles, the sample label and the return to the previous synthetic direction. For the live server also draw an area and submit a local run.
+4. Send the owning agent the failing state, expected behaviour and screenshot. Reproduce, fix, recapture at the same frame and size, then repeat the interaction on the merged build. Report any untested states explicitly.
+
+### 4.4 Wind fields and JSON examples
 
 Wind field: sorted/normalised time, latitude and longitude axes; explicit `u` and `v` in m/s; pressure level in hPa; UTC timestamps; named dimensions; explicit missing-data handling. Prefer an agreed xarray/NetCDF representation at the data boundary, then efficient NumPy arrays inside the solver.
 
@@ -563,12 +600,13 @@ If the build window shrinks to two hours, target one complete workflow, two fixe
 - [ ] Track fit and account/data permissions confirmed.
 - [ ] Owner verifies $0 spend, $60 or lower usage and eligible credits; provider confirms intended resources cannot charge the owner. If not, local-only fallback.
 - [ ] Admission controller and budget refusal tests pass before any remote invocation.
-- [ ] Engine and assumptions documented; independent analytical tests pass.
-- [ ] Historical ERA5 subset prepared with provenance and coverage checks.
-- [ ] At least one complete real historical trajectory workflow.
+- [x] Engine and assumptions documented; independent analytical tests pass.
+- [x] One-hour ERA5 subset prepared with provenance and coverage checks.
+- [x] One-hour historical trajectory pair recomputed and replayed in Chrome.
+- [ ] Full regional historical case with predefined release and receptor windows.
 - [ ] Two comparable pressure-level experiments dispatched through Modal.
-- [ ] Map renders actual trajectories in a readable, animated 2.5D presentation.
-- [ ] Sequential and parallel execution measured on the same workload.
+- [x] Map renders the paired sample trajectories in Chrome.
+- [x] Local sequential and parallel execution measured on the same one-hour sample.
 - [ ] Historical findings and limitations clearly stated, with reference comparison if feasible.
 - [ ] GitHub repo has setup instructions, dependencies, licence/provenance, tests, and demo steps; no secrets committed.
 - [ ] Two-minute demo ready, including a reliable saved-output fallback.

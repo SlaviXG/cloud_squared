@@ -1,6 +1,6 @@
 # Cloud² playback handoff
 
-These draft JSON schemas implement [section 4.2](../Cloud2-project-brief.md#42-proposed-shared-contract-freeze-this-early). The [particle engine](../physics/README.md) integrates the four preview requests using synthetic gridded winds. These runs test the interface and provide no evidence about the historical dust event.
+These JSON schemas implement [section 4.2](../Cloud2-project-brief.md#42-shared-experiment-contract). The [particle engine](../physics/README.md) integrates the four preview requests using synthetic gridded winds. These runs test the interface and provide no evidence about the historical dust event.
 
 ## For Astra
 
