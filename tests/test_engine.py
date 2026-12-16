@@ -1,6 +1,8 @@
 import json
 import math
 from pathlib import Path
+from threading import Barrier, Event, current_thread
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -232,3 +234,73 @@ def test_arco_slice(level, expected):
     end = path["points"][-1]
     assert end["time_utc"] == "2024-03-30T01:00:00Z"
     assert end["lon_deg"] > 0 and end["lat_deg"] > 35
+
+
+def test_parallel_runs_overlap_preserve_order_and_share_winds(monkeypatch):
+    specs = [request(experiment_id="first"), request((0, 60), experiment_id="second")]
+    loader = Mock(return_value=field(10))
+    serial = list(run_experiments(specs, loader=loader))
+    loader.reset_mock()
+    together = Barrier(2, timeout=5)
+    second_done = Event()
+
+    def finish_second_first(spec, winds):
+        together.wait()
+        if spec["experiment_id"] == "first":
+            assert second_done.wait(timeout=5)
+        result = simulate(spec, winds)
+        if spec["experiment_id"] == "second":
+            second_done.set()
+        return result
+
+    monkeypatch.setattr("physics.io.simulate", finish_second_first)
+    parallel = list(run_experiments(iter(specs), loader=loader, workers=2))
+    loader.assert_called_once_with("test", 850)
+    assert [r["timing"]["cache_hit"] for r in parallel] == [False, True]
+    for result, expected in zip(parallel, serial, strict=True):
+        assert dict(result, timing=None) == dict(expected, timing=None)
+
+
+@pytest.mark.parametrize("workers", [0, 9, True, 1.5])
+def test_invalid_worker_count(workers):
+    with pytest.raises(ValueError):
+        list(run_experiments([], workers=workers))
+
+
+def test_worker_error_stops_bounded_batch():
+    def specs():
+        yield request(initial_particles=request()["initial_particles"] * 2)
+        yield request(experiment_id="second")
+        pytest.fail("Read past the worker limit before yielding the first result")
+
+    with pytest.raises(ValueError, match="Particle IDs must be unique"):
+        list(run_experiments(specs(), loader=Mock(return_value=field()), workers=2))
+
+
+def test_parallel_arco_playback_matches_saved_results():
+    pytest.importorskip("xarray")
+    folder = ROOT / "data"
+    base = json.loads((folder / "arco-smoke.spec.json").read_text())
+    specs = [base, dict(base, pressure_hpa=700, experiment_id="arco-smoke-700")]
+    saved = json.loads((folder / "arco-smoke.results.json").read_text())
+    caller = current_thread()
+
+    def load_on_caller(dataset, level):
+        assert current_thread() is caller
+        return load_winds(dataset, level, directory=folder)
+
+    results = run_experiments(specs, loader=load_on_caller, workers=2)
+    for result, expected in zip(results, saved, strict=True):
+        validator("Result").validate(expected)
+        assert expected["data_kind"] == "historical"
+        assert expected["timing"] == {"load_s": None, "compute_s": None}
+        assert dict(result, trajectories=None, timing=None) == dict(
+            expected, trajectories=None, timing=None
+        )
+        (path,) = result["trajectories"]
+        (reference,) = expected["trajectories"]
+        assert len(path["points"]) == 7
+        assert path["particle_id"] == reference["particle_id"]
+        assert path["status"] == reference["status"] == "complete"
+        for point, target in zip(path["points"], reference["points"], strict=True):
+            assert point == pytest.approx(target, abs=1e-9)
