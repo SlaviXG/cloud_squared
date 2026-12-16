@@ -616,8 +616,14 @@ const typing=target=>!!target.closest?.('textarea,select,[contenteditable],input
 window.addEventListener('keydown',e=>{
  if(e.code!=='Space'||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented||typing(e.target))return
  e.preventDefault()
+ releaseFocus()
  if(!e.repeat)togglePlayback()
 },true)
+// Player keys belong to the page, so no control should look selected while they run.
+function releaseFocus(){
+ const active=document.activeElement
+ if(active && active!==document.body && active!==canvas && !typing(active))active.blur()
+}
 // Buttons activate on Space keyup, so swallow that too.
 window.addEventListener('keyup',e=>{
  if(e.code==='Space' && !typing(e.target))e.preventDefault()
@@ -645,6 +651,7 @@ window.addEventListener('keydown',e=>{
  // Panel headers move their panel with the arrows.
  if(typing(e.target) || e.target.matches?.('[aria-label*="arrow keys"]'))return
  e.preventDefault()
+ releaseFocus()
  step(e.key==='ArrowLeft'?-1:1)
 },true)
 prev.onclick=()=>step(-1)
