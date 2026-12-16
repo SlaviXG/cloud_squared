@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {specCard, formatUtc, assistantTurn, errorText, freeBand, mountChat} from '../frontend/chat.js'
+import {specCard, formatUtc, assistantTurn, errorText, freeBand, bandHeight, parseMarkdown, parseInline, mountChat} from '../frontend/chat.js'
 import {planRoute} from '../frontend/plan-route.js'
 
 const spec = {
@@ -34,6 +34,38 @@ test('chat sits in the band between header and footer', () => {
   assert.deepEqual(freeBand(205, 897, 980), [219, 97])
   assert.deepEqual(freeBand(undefined, undefined, 980), [200, 120])
   assert.deepEqual(freeBand(100, 1200, 980), [114, 14])
+})
+
+test('chat anchors bottom-left above the footer and grows upward within the band', () => {
+  // Toggle and panel bottom sit 14 px above the footer top; height fits under the header.
+  const band = freeBand(205, 897, 980)
+  assert.equal(band[1], 980 - 897 + 14)
+  assert.equal(bandHeight(band, 980), 980 - 219 - 97)
+  assert.equal(bandHeight([400, 400], 600), 160)
+  assert.equal(bandHeight([400, 400], 600, 100), 100)
+})
+
+test('markdown subset parses bold, italic, code, lists and headings', () => {
+  assert.deepEqual(parseInline('a **b** *c* `d`'), [
+    {type: 'text', text: 'a '}, {type: 'strong', text: 'b'}, {type: 'text', text: ' '},
+    {type: 'em', text: 'c'}, {type: 'text', text: ' '}, {type: 'code', text: 'd'}])
+  assert.deepEqual(parseInline('snake_case_name'), [{type: 'text', text: 'snake_case_name'}])
+  const tree = parseMarkdown('### Plan\nLine one\nline two\n\n- **850** hPa\n- 700 hPa\n\n1. Run\n2. Explain')
+  assert.deepEqual(tree.map(b => b.type), ['h', 'p', 'ul', 'ol'])
+  assert.deepEqual(tree[0].inlines, [{type: 'text', text: 'Plan'}])
+  assert.deepEqual(tree[1].inlines.map(i => i.type), ['text', 'br', 'text'])
+  assert.equal(tree[2].items.length, 2)
+  assert.deepEqual(tree[2].items[0][0], {type: 'strong', text: '850'})
+  assert.equal(tree[3].items[1][0].text, 'Explain')
+})
+
+test('markdown keeps HTML in model text as literal text', () => {
+  const tree = parseMarkdown('<script>alert(1)</script> **<img src=x onerror=1>**')
+  assert.deepEqual(tree, [{type: 'p', inlines: [
+    {type: 'text', text: '<script>alert(1)</script> '}, {type: 'strong', text: '<img src=x onerror=1>'}]}])
+  const types = new Set(parseMarkdown('# <b>x</b>\n- <a href=javascript:1>y</a>').flatMap(
+    b => (b.items ? b.items.flat() : b.inlines).map(i => i.type)))
+  assert.deepEqual([...types].sort(), ['text'])
 })
 
 test('mountChat is a no-op on file:// pages', () => {

@@ -1,4 +1,4 @@
-// Claude planner chat panel. Claude proposes ExperimentSpecs; the local solver
+// Cloud² agent chat panel (Claude under the hood). Claude proposes ExperimentSpecs; the local solver
 // computes them only after the user presses Run; Claude then interprets the
 // computed summary. Model text is always inserted as text, never as HTML.
 import {makeDraggable} from './panel-drag.js'
@@ -79,6 +79,93 @@ async function postPlan(payload, fetchImpl = fetch) {
   return data
 }
 
+/**
+ * Pure: parse a safe Markdown subset into a small tree. Blocks are
+ * {type:'p'|'h', inlines}, {type:'ul'|'ol', items:[inlines]}; inlines are
+ * {type:'text'|'strong'|'em'|'code', text} or {type:'br'}. Raw HTML stays text.
+ */
+export function parseMarkdown(source) {
+  const blocks = []
+  let para = null
+  let list = null
+  const flush = () => { para = null; list = null }
+  for (const raw of String(source ?? '').replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.trimEnd()
+    if (!line.trim()) { flush(); continue }
+    const heading = /^\s{0,3}#{1,6}\s+(.*?)\s*#*$/.exec(line)
+    const bullet = /^\s*[-*+]\s+(.*)$/.exec(line)
+    const numbered = /^\s*\d{1,3}[.)]\s+(.*)$/.exec(line)
+    if (heading) {
+      flush()
+      blocks.push({type: 'h', inlines: parseInline(heading[1])})
+    } else if (bullet || numbered) {
+      const type = bullet ? 'ul' : 'ol'
+      if (!list || list.type !== type) {
+        para = null
+        list = {type, items: []}
+        blocks.push(list)
+      }
+      list.items.push(parseInline((bullet || numbered)[1]))
+    } else if (list && /^\s{2,}\S/.test(raw)) {
+      // Indented continuation of the last list item.
+      list.items[list.items.length - 1].push({type: 'text', text: ' '}, ...parseInline(line.trim()))
+    } else if (para) {
+      para.inlines.push({type: 'br'}, ...parseInline(line))
+    } else {
+      list = null
+      para = {type: 'p', inlines: parseInline(line)}
+      blocks.push(para)
+    }
+  }
+  return blocks
+}
+
+/** Pure: inline spans for **bold**, *italic* / _italic_ and `code`. */
+export function parseInline(text) {
+  const out = []
+  const pattern = /`([^`]+)`|\*\*(.+?)\*\*|__(.+?)__|\*(?!\s)([^*]+?)\*|(?<![\w])_(?!\s)([^_]+?)_(?![\w])/g
+  let last = 0
+  for (const match of text.matchAll(pattern)) {
+    if (match.index > last) out.push({type: 'text', text: text.slice(last, match.index)})
+    if (match[1] != null) out.push({type: 'code', text: match[1]})
+    else if (match[2] != null || match[3] != null) out.push({type: 'strong', text: match[2] ?? match[3]})
+    else out.push({type: 'em', text: match[4] ?? match[5]})
+    last = match.index + match[0].length
+  }
+  if (last < text.length) out.push({type: 'text', text: text.slice(last)})
+  return out
+}
+
+/** Build DOM nodes for a parsed Markdown tree, using textContent only. */
+export function renderMarkdown(source, doc = document) {
+  const make = (tag, text) => {
+    const node = doc.createElement(tag)
+    if (text != null) node.textContent = text
+    return node
+  }
+  const inline = (parent, inlines) => {
+    for (const span of inlines) {
+      if (span.type === 'br') parent.append(make('br'))
+      else if (span.type === 'text') parent.append(doc.createTextNode(span.text))
+      else parent.append(make(span.type, span.text))
+    }
+    return parent
+  }
+  const fragment = doc.createDocumentFragment()
+  for (const block of parseMarkdown(source)) {
+    if (block.type === 'ul' || block.type === 'ol') {
+      const list = make(block.type)
+      for (const item of block.items) list.append(inline(make('li'), item))
+      fragment.append(list)
+    } else {
+      const node = inline(make('p'), block.inlines)
+      if (block.type === 'h') node.className = 'cloud2-md-h'
+      fragment.append(node)
+    }
+  }
+  return fragment
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag)
   if (className) node.className = className
@@ -86,17 +173,29 @@ function el(tag, className, text) {
   return node
 }
 
-const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10H9l-5 4z"/></svg>'
+// Magic sparkles: three four-point stars of different sizes, stroked like the nav icons.
+const ICON = '<svg class="cloud2-sparkles" viewBox="0 0 24 24" aria-hidden="true">' +
+  '<path class="s1" d="M9.5 6.5Q10.4 12.6 16.5 13.5Q10.4 14.4 9.5 20.5Q8.6 14.4 2.5 13.5Q8.6 12.6 9.5 6.5Z"/>' +
+  '<path class="s2" d="M18 2Q18.4 4.6 21 5Q18.4 5.4 18 8Q17.6 5.4 15 5Q17.6 4.6 18 2Z"/>' +
+  '<path class="s3" d="M19 16.5Q19.3 18.2 21 18.5Q19.3 18.8 19 20.5Q18.7 18.8 17 18.5Q18.7 18.2 19 16.5Z"/></svg>'
 const GAP = 14
+const CLOSE_MS = 200
 
 /**
  * Pure: the free vertical band between the page header and the playback footer,
  * as [top, bottom] offsets in px. Falls back to fixed insets when either is missing.
+ * The toggle and the panel anchor their bottom-left corner at `bottom`; the
+ * panel grows upward and its height is capped at bandHeight(...).
  */
 export function freeBand(headerBottom, footerTop, viewportHeight, gap = GAP) {
   const top = Number.isFinite(headerBottom) ? headerBottom + gap : 200
   const bottom = Number.isFinite(footerTop) ? Math.max(gap, viewportHeight - footerTop + gap) : 120
   return [Math.round(top), Math.round(bottom)]
+}
+
+/** Pure: the panel's max height inside the band, never below `min`. */
+export function bandHeight([top, bottom], viewportHeight, min = 160) {
+  return Math.max(min, Math.round(viewportHeight - top - bottom))
 }
 
 /**
@@ -111,25 +210,29 @@ export function mountChat({submit, onResults, fetchImpl} = {}) {
 
   const toggle = el('button', 'cloud2-chat-toggle')
   toggle.type = 'button'
-  toggle.innerHTML = ICON + '<span>Ask Claude</span>'
+  toggle.innerHTML = ICON + '<span>Cloud² agent</span>'
+  toggle.title = 'Cloud² agent: proposes experiments for the local solver'
   toggle.setAttribute('aria-expanded', 'false')
   toggle.setAttribute('aria-controls', 'cloud2-chat')
 
   const panel = el('section', 'cloud2-chat')
   panel.id = 'cloud2-chat'
   panel.hidden = true
-  panel.setAttribute('aria-label', 'Experiment planner chat')
+  panel.classList.add('closed')
+  panel.setAttribute('aria-label', 'Cloud² agent chat')
 
   const head = el('div', 'cloud2-chat-head')
   head.tabIndex = 0
   head.setAttribute('role', 'group')
-  head.setAttribute('aria-label', 'Move planner with arrow keys')
+  head.setAttribute('aria-label', 'Move Cloud² agent with arrow keys')
   head.title = 'Drag to move · Double-click to reset position'
-  const title = el('strong', null, 'Experiment planner')
-  const note = el('small', null, 'Claude proposes specs · the local solver computes')
+  const title = el('strong')
+  title.innerHTML = ICON
+  title.append('Cloud² agent')
+  const note = el('small', null, 'Proposes experiments · the solver computes them')
   const close = el('button', 'cloud2-chat-close', '×')
   close.type = 'button'
-  close.setAttribute('aria-label', 'Close planner')
+  close.setAttribute('aria-label', 'Close Cloud² agent')
   head.append(el('div', null), close)
   head.firstChild.append(title, note)
 
@@ -139,27 +242,27 @@ export function mountChat({submit, onResults, fetchImpl} = {}) {
   log.append(el('p', 'cloud2-chat-hint',
     'Ask a question with any numbers you need, e.g. “Could dust from western Algeria reach ' +
     'Germany around 30 March 2024? 200 parcels, 72 h, both levels, 30-minute steps.”'))
+  log.append(el('p', 'cloud2-chat-credit', 'Powered by Claude'))
 
   const form = el('form', 'cloud2-chat-form')
   const input = el('textarea')
   input.rows = 2
   input.placeholder = 'Ask a research question…'
-  input.setAttribute('aria-label', 'Message to the planner')
+  input.setAttribute('aria-label', 'Message to the Cloud² agent')
   const send = el('button', 'cloud2-chat-send', 'Send')
   send.type = 'submit'
   form.append(input, send)
   panel.append(head, log, form)
   document.body.append(panel, toggle)
 
-  // Keep the toggle and the panel in the free band between header and footer.
+  // Anchor the toggle and the panel bottom-left, just above the playback footer;
+  // the panel grows upward and stays below the header.
   function layout() {
     const header = document.querySelector('header')?.getBoundingClientRect()
     const footer = document.querySelector('footer')?.getBoundingClientRect()
-    const [top, bottom] = freeBand(header?.bottom, footer?.top, window.innerHeight)
-    for (const node of [panel, toggle]) {
-      node.style.setProperty('--chat-top', top + 'px')
-      node.style.setProperty('--chat-bottom', bottom + 'px')
-    }
+    const band = freeBand(header?.bottom, footer?.top, window.innerHeight)
+    for (const node of [panel, toggle]) node.style.setProperty('--chat-bottom', band[1] + 'px')
+    panel.style.setProperty('--chat-max', bandHeight(band, window.innerHeight) + 'px')
   }
   layout()
   window.addEventListener('resize', layout)
@@ -168,18 +271,43 @@ export function mountChat({submit, onResults, fetchImpl} = {}) {
     for (const node of document.querySelectorAll('header, footer')) observer.observe(node)
   }
   const fit = makeDraggable(panel, head)
+  // makeDraggable positions by left/top; drop the bottom anchor while moved,
+  // and restore it when a double-click resets the position.
+  head.addEventListener('pointerdown', event => {
+    if (event.button === 0 && event.isPrimary && !event.target.closest('button')) panel.style.bottom = 'auto'
+  })
+  head.addEventListener('keydown', event => {
+    if (event.target === head && event.key.startsWith('Arrow')) panel.style.bottom = 'auto'
+  })
+  head.addEventListener('dblclick', event => {
+    if (!event.target.closest('button')) panel.style.removeProperty('bottom')
+  })
 
+  // Open grows the panel out of the toggle's corner; close plays it in reverse,
+  // then hides it. Esc, × and the toggle all go through here.
+  let isOpen = false
+  let closeTimer = 0
   function setOpen(open) {
-    panel.hidden = !open
-    toggle.hidden = open
+    if (open === isOpen) return
+    isOpen = open
+    clearTimeout(closeTimer)
     toggle.setAttribute('aria-expanded', String(open))
+    toggle.classList.toggle('away', open)
     if (open) {
+      panel.hidden = false
       layout()
       fit()
+      void panel.offsetWidth // Commit the closed state so the transition runs.
+      panel.classList.remove('closed')
       input.focus({preventScroll: true})
-    } else toggle.focus()
+    } else {
+      panel.classList.add('closed')
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      closeTimer = setTimeout(() => { if (!isOpen) panel.hidden = true }, reduced ? 90 : CLOSE_MS)
+      toggle.focus({preventScroll: true})
+    }
   }
-  toggle.addEventListener('click', () => setOpen(panel.hidden))
+  toggle.addEventListener('click', () => setOpen(!isOpen))
   close.addEventListener('click', () => setOpen(false))
   panel.addEventListener('keydown', event => {
     if (event.key === 'Escape') setOpen(false)
@@ -197,14 +325,26 @@ export function mountChat({submit, onResults, fetchImpl} = {}) {
     return node
   }
   const bubble = (role, text) => add(el('div', `cloud2-msg cloud2-${role}`, text))
+  const reply = text => {
+    const node = el('div', 'cloud2-msg cloud2-assistant cloud2-md')
+    node.append(renderMarkdown(text || '(no reply)'))
+    return add(node)
+  }
+  // Animated "thinking" line while a request is pending; static with reduced motion.
+  function thinking(text) {
+    const node = el('div', 'cloud2-msg cloud2-status cloud2-thinking')
+    node.setAttribute('role', 'status')
+    const dots = el('span', 'cloud2-dots')
+    dots.setAttribute('aria-hidden', 'true')
+    dots.append(el('i'), el('i'), el('i'))
+    node.append(dots, el('span', 'cloud2-thinking-text', text))
+    add(node)
+    return () => node.remove()
+  }
   const error = text => {
     const node = bubble('error', text)
     node.setAttribute('role', 'alert')
     return node
-  }
-  function busy(text) {
-    const node = bubble('status', text)
-    return () => node.remove()
   }
   function setPending(value) {
     pending = value
@@ -243,19 +383,20 @@ export function mountChat({submit, onResults, fetchImpl} = {}) {
       if (pending) return
       run.disabled = true
       setPending(true)
-      let done = busy('Running locally…')
+      let done = thinking('Running locally…')
       try {
         const results = await submit(specs)
         done()
         if (!Array.isArray(results) || !results.length) throw new Error('The local run returned no results.')
         run.textContent = 'Computed'
         try { onResults?.(results, specs) } catch (e) { console.error(e) }
-        done = busy('Interpreting computed results…')
+        done = thinking('Interpreting computed results…')
         const answer = await postPlan({mode: 'explain', question, results, receptor_box: receptor || null}, doFetch)
         done()
         const node = add(el('div', 'cloud2-msg cloud2-explain'))
-        node.append(el('span', 'cloud2-explain-label', 'Interpretation of computed results'),
-          el('p', null, answer.reply))
+        const body = el('div', 'cloud2-md')
+        body.append(renderMarkdown(answer.reply || '(no reply)'))
+        node.append(el('span', 'cloud2-explain-label', 'Interpretation of computed results'), body)
         messages.push({role: 'user', content: 'I ran the proposed batch.'},
           {role: 'assistant', content: answer.reply})
       } catch (e) {
@@ -279,12 +420,12 @@ export function mountChat({submit, onResults, fetchImpl} = {}) {
     bubble('user', text)
     messages.push({role: 'user', content: text})
     setPending(true)
-    const done = busy('Claude is planning…')
+    const done = thinking('Cloud² agent is planning…')
     try {
       const result = await postPlan({mode: 'plan', messages}, doFetch)
       done()
       const specs = Array.isArray(result.specs) ? result.specs : []
-      bubble('assistant', result.reply || '')
+      reply(result.reply)
       messages.push({role: 'assistant', content: assistantTurn(result.reply || '(no reply)', specs)})
       if (specs.length) renderCards(specs, result.receptor_box, text)
     } catch (e) {
@@ -297,7 +438,7 @@ export function mountChat({submit, onResults, fetchImpl} = {}) {
     }
   })
 
-  // ?chat opens the planner on load, for demos and screenshots.
+  // ?chat opens the Cloud² agent on load, for demos and screenshots.
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('chat')) setOpen(true)
 
   return {open: () => setOpen(true), close: () => setOpen(false), panel, toggle}
