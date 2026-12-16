@@ -199,7 +199,7 @@ export function bandHeight([top, bottom], viewportHeight, min = 160) {
 }
 
 /**
- * Mount the chat. `submit(specs)` must run the batch locally and resolve
+ * Mount the chat. `submit(specs)` must run the batch (Modal or local) and resolve
  * ExperimentResult[]; `onResults(results, specs)` is optional.
  */
 export function mountChat({submit, onResults, fetchImpl} = {}) {
@@ -383,7 +383,7 @@ export function mountChat({submit, onResults, fetchImpl} = {}) {
       if (pending) return
       run.disabled = true
       setPending(true)
-      let done = thinking('Running locally…')
+      let done = thinking('Running the experiment…')
       try {
         const results = await submit(specs)
         done()

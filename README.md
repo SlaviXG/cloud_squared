@@ -1,6 +1,6 @@
 # Cloud²
 
-**Atmospheric modelling, in the cloud. Literally.**
+**A laboratory for atmospheric transport experiments. Experiments about clouds, run in the cloud: cloud squared.**
 
 > One atmosphere. Many possible trajectories. Why simulate just one?
 
@@ -10,7 +10,7 @@
 
 ## What it is
 
-Cloud² is an interactive lab for atmospheric transport. You ask a question, such as "could air from this region have reached that one?". Cloud² turns the question into explicit, reproducible experiments and solves them with a deterministic particle solver on historical winds. The globe then replays every computed parcel path. Experiments run on your laptop, or on Modal CPU workers when many independent runs are needed. Claude can draft experiments and explain the computed results. **Models propose experiments and interpret the results. The solver computes every trajectory.**
+Cloud² is an interactive lab for atmospheric transport. You ask a question, such as "could air from this region have reached that one?". Cloud² turns the question into explicit, reproducible experiments and solves them with a deterministic particle solver on historical winds. The globe then replays every computed parcel path. Experiments run on Modal CPU workers by default, one container per pressure level, and fall back to your laptop when the cloud is unavailable. The Cloud² agent, built on Claude, drafts experiments from plain questions and explains the computed results. **Models propose experiments and interpret the results. The solver computes every trajectory.**
 
 The first case study is the **Easter 2024 Saharan dust episode**. In late March 2024, Saharan dust reached Germany, where particulate pollution rose sharply from about 29 to 31 March. Our question was: *could air from western Algeria have reached Germany within the event window?*
 
@@ -37,30 +37,33 @@ Built for the Imperial AI Agents Buildathon (Anthropic × Modal), 16 December 20
 |---|---|
 | ![Parcels crossing the Mediterranean 50 hours after release](docs/images/easter-2024-50h.jpg) | ![The Experiment panel shows a live run on Modal: two workers, 100 parcels at each pressure level, with the Easter run and saved runs listed above](docs/images/easter-2024-panel.jpg) |
 
-![The Cloud² agent panel, which proposes experiments for the solver to compute, over the 75-hour arrival](docs/images/easter-2024-agent.jpg)
+![The whole lab in one frame. The Cloud² agent proposes two experiments from a plain question, Modal runs them in two containers in about 2 s each, and the new run replays on the globe](docs/images/easter-2024-agent.jpg)
+
+*A real session: asked "Could air from western Algeria reach Germany around 30 March 2024? Use 100 parcels, both levels, 75 hours.", the agent proposed one experiment per pressure level. After Run, Modal solved them in two containers (2.2 s and 2.5 s, 10 s end to end) and the globe replays the result.*
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    Q["Question<br/>(plain language)"] --> P["Claude planner<br/>propose_experiments"]
-    U["Experiment panel<br/>(manual)"] --> S
+    Q["Question<br/>in plain language"] --> P["Cloud² agent<br/>Claude · propose_experiments"]
     P --> S["ExperimentSpec<br/>shared JSON schema"]
-    S -->|user presses Run| L["Local solver<br/>physics/ (RK2)"]
-    S -->|CLOUD2_CLOUD_EXECUTION=1| M["Modal CPU workers<br/>one container per spec"]
-    W[("ERA5 winds<br/>NetCDF")] --> L
-    W --> M
-    L --> R["ExperimentResult<br/>shared JSON schema"]
-    M --> R
-    R --> G["Globe replay<br/>D3 + WebGL"]
-    R --> E["Claude explains<br/>the computed summary"]
+    S -->|you press Run| D{"Dispatcher<br/>cloud/dispatch.py"}
+    D -->|1 · default| MG["Modal · global ERA5<br/>one container per level"]
+    D -.->|2 · global fails,<br/>release inside the crop| MR["Modal · regional ERA5<br/>same 75 hours"]
+    D -.->|3 · cloud unavailable| L["Local solver<br/>physics/ · RK2"]
+    MG --> R["ExperimentResult<br/>with provenance"]
+    MR --> R
+    L --> R
+    R --> G["Globe replay<br/>D3 + WebGL · 60 fps"]
+    R --> E["Agent explains<br/>the computed summary"]
+    D -.->|live progress| A["Experiment panel<br/>Modal · N workers"]
 ```
 
 - **Shared contract.** Every experiment is an `ExperimentSpec`, and every output is an `ExperimentResult`. The JSON schemas live in [contracts/](contracts/). The UI, the solver, the Modal worker and the planner all validate against these schemas. Each result records its provenance, and synthetic runs carry a clear label.
 - **Solver** ([physics/](physics/README.md)). The solver advects passive parcels on a fixed pressure surface. It interpolates winds bilinearly in space and linearly in time, and steps with Euler or midpoint RK2, forward or backward. Tests cover constant winds forward and backward, the date line, time-dependent flow and convergence as the time step shrinks.
-- **Ask Claude** ([planner/](planner/README.md)). One Anthropic Messages API tool call (`propose_experiments`, model `claude-opus-5-5`) turns a question into specs. The question can give exact numbers of parcels, hours, levels or steps. Each proposed spec must pass the shared schema and the local run limits before you see it. Nothing runs until you press **Run**. After the run, Claude explains the computed summary. Claude never produces trajectories. We tested one live request, and it returned a valid spec in about 10 s.
-- **Modal** ([cloud/modal_app.py](cloud/modal_app.py)). The Modal app runs one CPU container per spec (1 CPU, 2 GiB, 120 s timeout, no retries, at most 8 containers). Nothing runs unless `CLOUD2_CLOUD_EXECUTION=1` is set. In the first run, a regional pair of 100 parcels per level, the results matched the local run to about 4e-14°. Compute took 0.17–0.19 s per level and the whole call took 7.5 s, including cold start. **For a batch this small, Modal is slower than local.** We have not yet measured the speedup on a large fan-out.
-- **Globe** ([frontend/](frontend/)). The globe is a D3 orthographic projection with shaded relief. It draws parcel trails as smooth Catmull-Rom curves through the stored solver points, a smoothing used only for display. WebGL renders the ERA5 wind speed from a packed int8 global grid at 0.5° (44 MB gzipped) and blends it between hours. Animated streaks show wind direction. Playback supports scrubbing.
+- **Cloud² agent** ([planner/](planner/README.md)). One Anthropic Messages API tool call (`propose_experiments`, default model `claude-sonnet-5-5`) turns a question into specs. The question can give exact numbers of parcels, hours, levels or steps. Each proposed spec must pass the shared schema and the local run limits before you see it. Nothing runs until you press **Run**. After the run, Claude explains the computed summary. Claude never produces trajectories. A typical request returns valid specs in about 7 s.
+- **Modal** ([cloud/](cloud/modal_app.py)). Runs go to Modal by default: one CPU container per pressure level (1 CPU, 4 GiB, 120 s timeout, no retries, at most 8 containers), with the global and regional ERA5 files baked into the image. The dispatcher falls back in order: global on Modal, then the regional crop on Modal when every release point lies inside it, then the local solver. Every record says which ran and why, and the Experiment panel shows the workers live. `CLOUD2_CLOUD_EXECUTION=0` keeps everything local. Modal results match local ones to about 3e-14°. Solving takes about 0.15 s per level. A global cold start takes about 20 s end to end, mostly loading 630 MB of wind per container, and a regional one about 10 s. **For batches this small, Modal is slower than local.** We have not yet measured the speedup on a large fan-out.
+- **Globe** ([frontend/](frontend/)). The globe is a D3 orthographic projection with shaded relief. It draws parcel trails as smooth Catmull-Rom curves through the stored solver points, a smoothing used only for display. WebGL renders the ERA5 wind speed from a packed int8 global grid at 0.5° (44 MB gzipped) and blends it between hours. Animated streaks show wind direction. Playback supports scrubbing. Drag, zoom and playback hold 60 fps up to 3840 × 2160, and F enters fullscreen for presenting.
 
 ## Quick start
 
@@ -78,15 +81,16 @@ The page opens on the 75-hour Easter 2024 run. URL options:
 - `?era5=smoke` shows the one-hour ERA5 smoke check.
 - `?synthetic` shows synthetic winds, for development only. Synthetic runs carry a label.
 
-**Optional: Ask Claude.** Put `ANTHROPIC_API_KEY=...` in the environment or in a repository-root `.env`, which Git ignores. Without a key, the planner sends nothing and returns an error. See [planner/README.md](planner/README.md).
+**Optional: the Cloud² agent.** Put `ANTHROPIC_API_KEY=...` in the environment or in a repository-root `.env`, which Git ignores. Without a key, the planner sends nothing and returns an error. See [planner/README.md](planner/README.md).
 
-**Optional: Modal.** If `.venv` lacks the Modal client, install it with `uv pip install --python .venv/bin/python modal` (it is not in `pyproject.toml`). Authenticate once with `.venv/bin/python -m modal setup`. Then run:
+**Optional: Modal.** If `.venv` lacks the Modal client, install it with `uv pip install --python .venv/bin/python modal` (it is not in `pyproject.toml`). Authenticate once with `.venv/bin/python -m modal setup`. The image bakes in `data/era5-easter-2024-global.nc` (1.3 GB, git-ignored; the **Wind data** note below gives the download command). Then deploy once; the dev server sends runs to it from then on:
 
 ```sh
-CLOUD2_CLOUD_EXECUTION=1 .venv/bin/python -m modal run cloud/modal_app.py
+.venv/bin/python -m modal deploy cloud/modal_app.py   # scales to zero when idle
+.venv/bin/python -m modal run cloud/modal_app.py      # optional: compare Modal with local
 ```
 
-Read the cost policy below before running anything remotely.
+Modal runs are billed to your Modal account; see the costs note below.
 
 **Wind data.** The repository includes the regional crop `data/era5-easter-2024-regional.nc` (20°W–25°E, 20–55°N, 31 MB) and a one-hour smoke sample. The global NetCDF is about 1.3 GB, so it stays local and Git ignores it. The browser wind layer and the saved results are in the repository, so playback works without the NetCDF. Each hourly chunk in the archive holds all 37 levels for the whole globe (about 118 MB), so the 75-hour global pull transfers about 18 GB to keep 1.3 GB. To download or prepare wind data again, see [data/README.md](data/README.md). The global file used here came from:
 
@@ -118,7 +122,7 @@ At the time of writing, 47 Python tests and 33 JavaScript tests pass.
 | [data/](data/README.md) | ERA5 preparation and wind export scripts, the regional crop, the smoke sample and saved results |
 | [planner/](planner/README.md) | Claude planner: plain-language question → validated specs → explanation of computed results |
 | [cloud/](cloud/modal_app.py) | Modal app that runs one CPU worker per spec |
-| [frontend/](frontend/) | Vite globe: playback, wind layers, experiment panel, Ask Claude chat, local run API |
+| [frontend/](frontend/) | Vite globe: playback, wind layers, experiment panel, Cloud² agent chat, run API with Modal dispatch |
 | [tests/](tests/) | Python and Node test suites |
 | [docs/](docs/ROADMAP.md) | Roadmap and screenshots |
 
