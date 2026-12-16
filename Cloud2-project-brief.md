@@ -65,7 +65,7 @@ Official [Modal budgets](https://modal.com/docs/guide/budgets) describe a worksp
 |---|---|---|
 | Python engine | Euler and midpoint RK2, forward/backward fixed-pressure particle advection, JSON contracts | Full-window historical replay |
 | ERA5 | Checked-in one-hour wind subset at 700 and 850 hPa | Full regional wind window for the Easter case |
-| Globe | Vite and D3 globe, four synthetic playback fixtures, a saved one-hour ERA5 pair, pressure toggles, experiment drafts and a local synthetic track endpoint | Full-window historical runs, run library and deployed submissions |
+| Globe | Vite and D3 globe, four synthetic playback fixtures, a saved one-hour ERA5 pair, pressure toggles, experiment drafts and a local saved-run library | Full-window historical runs and deployed submissions |
 | Modal | Scaling matrix and integration plan | Credits-only worker, real workloads and measured performance |
 | Models | Local preset experiment proposals | One bounded research agent with OpenAI or Anthropic adapters |
 
@@ -216,7 +216,7 @@ Earlier discussion found indexed source associated with Claire's example, but fu
 
 ## 4. Development architecture — parallel coding and integration
 
-**Next milestone.** Edit one experiment on the globe, submit it locally, and reopen the result after a reload. Today the draft exports JSON, Draw area uses the synthetic-only `/api/track` dev route, and ERA5 playback loads a saved result. The Python engine and the existing player can serve all three.
+**Local milestone.** The Experiment draft submits a batch to the local solver. Saved runs show status and reopen completed results after reload. Draw area still runs through the synthetic-only `/api/track` route. The ERA5 sample has a direct saved replay. The next milestone is to stage the regional wind window and connect drawn selections to the saved-run library.
 
 ```mermaid
 flowchart LR
@@ -238,9 +238,9 @@ Solid arrows show the target local workflow. Dashed arrows show optional integra
 
 | Priority and owner | Work left | Acceptance check |
 |---|---|---|
-| First · Integration | Add the local submit, status, list and result routes in section 6.3a. Store requests, input versions, statuses, timings and results by ID. | Reload an experiment by ID. A repeated submission with the same ID and inputs reuses the run. Reject conflicting IDs and keep failures visible. |
+| First · Integration | Local submit, status, list and result routes in section 6.3a are implemented. Add a dataset version or checksum to each saved run when staging regional winds. | Reload an experiment by ID. A repeated submission with the same ID and inputs reuses the run. Reject conflicting IDs and keep failures visible. |
 | First · Execution and data | Stage a regional ERA5 subset for both levels. Check spatial and UTC coverage, missing values, terrain assumptions and provenance. | Run one matched historical pair with a declared window. Reject uncovered requests before launch. The one-hour Algeria sample supports only its own small window. |
-| First · Globe | Send reviewed drafts and drawn selections through the same contract. Let users reopen and compare results. | Match IDs, pressure, direction and UTC across submission and playback. Show actual progress, stopped paths and the data source. |
+| First · Globe | Draft submission and reopening are implemented. Connect drawn selections to the same saved-run flow and add comparison. | Match IDs, pressure, direction and UTC across submission and playback. Show actual progress, stopped paths and the data source. |
 | First · Verification | Test the routes against fixtures. Define target regions and time windows before inspecting trajectories. Implement the section 7 scoring and repeatable timing comparison. | Count each completed hit once, show incomplete paths separately and reproduce the results after reload. |
 | Conditional · Execution | Add the shared admission controller, cancellation and Modal adapter after local replay works. | Test refusal, reservation and cancellation locally. Run a small remote parity check only after the owner and provider confirm coverage. |
 | Optional · Integration | Add one planner behind interchangeable OpenAI and Anthropic adapters. | A reviewed proposal respects locked fields and calls the same API. Keep manual operation available. |
@@ -468,7 +468,9 @@ Animation is interpolation of **calculated trajectory positions for display**, s
 
 Preserve the existing single-globe design from the research notes. One Experiment launcher, draggable controls, reset, pressure toggles, zoom, play/pause and arrow-key time navigation. Forward is default. Draw a release area or choose a receptor in backward mode; show editable fields, locks, proposed changes, UTC and JSON export. A small results drawer can list saved experiments, compare counts and timing, and load them into the player without leaving the map. The reported residence overlay (amber 850, cyan 700) shows relative parcel residence, not dust mass or ground-level PM. Show source provenance and actual wind cues only where supported.
 
-Suggested API (not implemented): `POST /experiments` (validate and save a draft/submit only after gate), `GET /experiments` (list), `GET /experiments/{id}` (status/metadata), `GET /experiments/{id}/result` (summary and trajectory reference), `POST /experiments/{id}/cancel` (stop queued work), optional SSE progress endpoint. Use local filesystem/SQLite initially for manifests and results; no paid backend. Both manual and agent requests use the same validation, admission controller and solver. A locked field cannot be silently changed by an agent. User reviews plan and credit estimate before submission. Never expose provider credentials in the browser.
+The local Vite dev server accepts `POST /api/experiments` with `{id, specs}`, where the ID is a UUID and specs contains one or two matched `ExperimentSpec` objects. It writes request and status records to the Git-ignored `.cloud2-runs/` directory. The solver validates the timeline, parcel count and wind coverage before simulation. An identical submission reuses the saved batch. A conflicting submission returns an error. Use one dev server per workspace.
+
+`GET /api/experiments` lists summaries, `GET /api/experiments/{id}` reads status and inputs, and `GET /api/experiments/{id}/result` returns the completed result array. A restarted server marks interrupted runs as failed. The library supports the bundled synthetic and one-hour ERA5 data. The draft editor currently submits synthetic requests. Cancellation and remote admission are future work. Agent proposals will use the same validation path after user review, with credentials held outside the browser.
 
 Separate job time from simulated UTC and playback clock. Make each finished experiment immediately playable while others run; persist genuine results locally for replay. Polling is enough for MVP; SSE can stream actual status/compact completed-batch previews later. Binary coordinate arrays, representative visual samples, density aggregation and viewport level-of-detail prevent massive transfers. GPU rendering interpolates between computed snapshots locally; the solver does not need to emit 60 FPS. Procedural WebGL rendering (glow, trails, map tilt, camera transitions) is preferred to neural rendering. No training/NeRF/Gaussian splatting during this build. Existing globe stack should be preserved if it works, rather than imposing a rewrite.
 
