@@ -1,0 +1,140 @@
+[
+  {
+    "experiment_id": "arco-smoke-850",
+    "pressure_hpa": 850,
+    "direction": "forward",
+    "dataset_id": "arco-smoke",
+    "status": "complete",
+    "data_kind": "historical",
+    "trajectories": [
+      {
+        "particle_id": "p0",
+        "status": "complete",
+        "points": [
+          {
+            "lon_deg": 0.0,
+            "lat_deg": 35.0,
+            "time_utc": "2024-03-30T00:00:00Z"
+          },
+          {
+            "lon_deg": 0.05627811014170979,
+            "lat_deg": 35.009113629829926,
+            "time_utc": "2024-03-30T00:10:00Z"
+          },
+          {
+            "lon_deg": 0.11178154965431017,
+            "lat_deg": 35.01723719522668,
+            "time_utc": "2024-03-30T00:20:00Z"
+          },
+          {
+            "lon_deg": 0.16639219701540586,
+            "lat_deg": 35.02470301704697,
+            "time_utc": "2024-03-30T00:30:00Z"
+          },
+          {
+            "lon_deg": 0.22000796279452073,
+            "lat_deg": 35.03182664481697,
+            "time_utc": "2024-03-30T00:40:00Z"
+          },
+          {
+            "lon_deg": 0.27253911335762754,
+            "lat_deg": 35.038908560623,
+            "time_utc": "2024-03-30T00:50:00Z"
+          },
+          {
+            "lon_deg": 0.3245004820513666,
+            "lat_deg": 35.045939653508015,
+            "time_utc": "2024-03-30T01:00:00Z"
+          }
+        ]
+      }
+    ],
+    "timing": {
+      "load_s": null,
+      "compute_s": null
+    },
+    "warnings": [
+      "Fixed pressure surface. Terrain clearance was not checked."
+    ],
+    "counts": {
+      "complete": 1
+    },
+    "parameters": {
+      "release_time_utc": "2024-03-30T00:00:00Z",
+      "duration_hours": 1,
+      "step_minutes": 10,
+      "integrator": "rk2",
+      "seed": 0
+    },
+    "model": "spherical-advection-v1"
+  },
+  {
+    "experiment_id": "arco-smoke-700",
+    "pressure_hpa": 700,
+    "direction": "forward",
+    "dataset_id": "arco-smoke",
+    "status": "complete",
+    "data_kind": "historical",
+    "trajectories": [
+      {
+        "particle_id": "p0",
+        "status": "complete",
+        "points": [
+          {
+            "lon_deg": 0.0,
+            "lat_deg": 35.0,
+            "time_utc": "2024-03-30T00:00:00Z"
+          },
+          {
+            "lon_deg": 0.10349828077000306,
+            "lat_deg": 35.052477596381834,
+            "time_utc": "2024-03-30T00:10:00Z"
+          },
+          {
+            "lon_deg": 0.20459053517581716,
+            "lat_deg": 35.104181878286944,
+            "time_utc": "2024-03-30T00:20:00Z"
+          },
+          {
+            "lon_deg": 0.30471052522323744,
+            "lat_deg": 35.155492945622115,
+            "time_utc": "2024-03-30T00:30:00Z"
+          },
+          {
+            "lon_deg": 0.40256232285244065,
+            "lat_deg": 35.20621613287362,
+            "time_utc": "2024-03-30T00:40:00Z"
+          },
+          {
+            "lon_deg": 0.49988645089202627,
+            "lat_deg": 35.25672893860982,
+            "time_utc": "2024-03-30T00:50:00Z"
+          },
+          {
+            "lon_deg": 0.5964757035602054,
+            "lat_deg": 35.307310304016205,
+            "time_utc": "2024-03-30T01:00:00Z"
+          }
+        ]
+      }
+    ],
+    "timing": {
+      "load_s": null,
+      "compute_s": null
+    },
+    "warnings": [
+      "Fixed pressure surface. Terrain clearance was not checked."
+    ],
+    "counts": {
+      "complete": 1
+    },
+    "parameters": {
+      "release_time_utc": "2024-03-30T00:00:00Z",
+      "duration_hours": 1,
+      "step_minutes": 10,
+      "integrator": "rk2",
+      "seed": 0
+    },
+    "model": "spherical-advection-v1"
+  }
+]
