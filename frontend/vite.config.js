@@ -7,23 +7,35 @@ import {planRoute} from './plan-route.js'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 
-function runExperimentBatch(specs) {
+// Modal by default with local fallback (cloud/dispatch.py). Progress events
+// arrive as JSON lines on stderr; the final result is JSON on stdout.
+function runExperimentBatch(specs, onProgress = () => {}) {
   return new Promise((resolve, reject) => {
-    const child = execFile(join(root, '.venv/bin/python'), ['-m', 'physics.experiments'],
-      {cwd: root, timeout: 30000, maxBuffer: 48 * 1024 * 1024}, (error, stdout) => {
+    const child = execFile(join(root, '.venv/bin/python'), ['-m', 'cloud.dispatch'],
+      {cwd: root, timeout: 150000, maxBuffer: 48 * 1024 * 1024}, (error, stdout) => {
         if (error) {
-          reject(new Error(error.killed ? 'The local run exceeded the time limit.' :
-            'The local solver failed. Check the project Python environment.'))
+          reject(new Error(error.killed ? 'The run exceeded the time limit.' :
+            'The solver failed. Check the project Python environment.'))
           return
         }
         try {
           const result = JSON.parse(stdout)
-          if (!Array.isArray(result)) throw new Error(result.error || 'Invalid solver result.')
-          resolve(result)
+          if (!Array.isArray(result?.results)) throw new Error(result.error || 'Invalid solver result.')
+          resolve(result.results)
         } catch (parseError) {
           reject(parseError)
         }
       })
+    let pending = ''
+    child.stderr.on('data', chunk => {
+      pending += chunk
+      const lines = pending.split('\n')
+      pending = lines.pop()
+      for (const line of lines) {
+        if (!line.startsWith('{')) continue
+        try { onProgress(JSON.parse(line)) } catch {}
+      }
+    })
     child.stdin.on('error', () => {})
     child.stdin.end(JSON.stringify(specs))
   })

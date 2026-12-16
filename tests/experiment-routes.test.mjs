@@ -134,3 +134,47 @@ test('a run interrupted by server restart is marked failed without automatic rep
   assert.deepEqual(await request(restarted, '', plan), record)
   assert.equal(run.mock.callCount(), 1)
 })
+
+test('dispatcher progress events update the polled record live', async t => {
+  const directory = storage(t)
+  const plan = submission()
+  const experimentId = plan.specs[0].experiment_id
+  let emit, finish
+  const started = new Promise(resolve => { emit = resolve })
+  const pending = new Promise(resolve => { finish = resolve })
+  const routes = experimentRoutes({directory, run: async (specs, onProgress) => {
+    emit(onProgress)
+    await pending
+    return [{...result, experiment_id: experimentId}]
+  }})
+  assert.equal((await request(routes, '', plan)).status, 202)
+  const onProgress = await started
+  let body = (await request(routes, '/' + plan.id)).body
+  assert.equal(body.progress.experiments[0].status, 'queued')
+  assert.equal(body.progress.experiments[0].parcels, spec.initial_particles.length)
+
+  onProgress({event:'backend', backend:'modal', workers:1})
+  onProgress({event:'experiment', experiment_id:experimentId, status:'running', at:'2026-12-16T14:00:00.000Z'})
+  body = (await request(routes, '/' + plan.id)).body
+  assert.equal(body.progress.backend, 'modal')
+  assert.equal(body.progress.workers, 1)
+  assert.equal(body.progress.experiments[0].status, 'running')
+
+  onProgress({event:'fallback', reason:'Modal lookup failed'})
+  onProgress({event:'backend', backend:'local', workers:1})
+  body = (await request(routes, '/' + plan.id)).body
+  assert.equal(body.progress.backend, 'local')
+  assert.equal(body.progress.fallback_reason, 'Modal lookup failed')
+  assert.equal(body.progress.experiments[0].status, 'queued')
+  assert.equal(body.progress.experiments[0].started_at, undefined)
+
+  onProgress({event:'experiment', experiment_id:experimentId, status:'complete', compute_s:0.2, container_s:1.1})
+  onProgress('not an event')
+  finish()
+  body = await waitForOutcome(routes, plan.id)
+  assert.equal(body.status, 'complete')
+  assert.equal(body.progress.experiments[0].status, 'complete')
+  assert.equal(body.progress.experiments[0].compute_s, 0.2)
+  assert.equal(body.progress.experiments[0].container_s, 1.1)
+  assert.ok(body.progress.finished_at)
+})

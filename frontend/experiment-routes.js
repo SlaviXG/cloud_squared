@@ -6,6 +6,45 @@ const route = '/api/experiments'
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const bodyLimit = 128 * 1024
 
+function initialProgress(specs) {
+  return {
+    backend: null, workers: 0, started_at: new Date().toISOString(),
+    experiments: specs.map(spec => ({
+      experiment_id: spec.experiment_id, pressure_hpa: spec.pressure_hpa,
+      parcels: Array.isArray(spec.initial_particles) ? spec.initial_particles.length : 0,
+      duration_hours: spec.duration_hours, status: 'queued'
+    }))
+  }
+}
+
+// Map one dispatcher event (cloud/dispatch.py stderr line) onto record.progress.
+export function applyProgress(progress, event) {
+  if (!progress || !event || typeof event !== 'object') return progress
+  if (event.event === 'backend') {
+    progress.backend = event.backend
+    progress.workers = event.workers
+    if (event.backend !== 'local') delete progress.fallback_reason
+  } else if (event.event === 'fallback') {
+    progress.fallback_reason = String(event.reason || 'Modal was unavailable.')
+    for (const entry of progress.experiments) {
+      for (const key of ['started_at', 'finished_at', 'compute_s', 'container_s', 'error']) delete entry[key]
+      entry.status = 'queued'
+    }
+  } else if (event.event === 'experiment') {
+    const entry = progress.experiments.find(item => item.experiment_id === event.experiment_id)
+    if (!entry || !['queued', 'running', 'complete', 'failed'].includes(event.status)) return progress
+    const at = event.at || new Date().toISOString()
+    entry.status = event.status
+    if (event.status === 'running') entry.started_at = at
+    if (event.status === 'complete' || event.status === 'failed') {
+      entry.finished_at = at
+      for (const key of ['compute_s', 'container_s']) if (typeof event[key] === 'number') entry[key] = event[key]
+      if (event.error) entry.error = String(event.error)
+    }
+  }
+  return progress
+}
+
 export function experimentRoutes({directory, run}) {
   let active = null
   function save(record) {
@@ -46,13 +85,23 @@ export function experimentRoutes({directory, run}) {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(publicRecord)
   }
   async function execute(record) {
+    const onProgress = event => {
+      applyProgress(record.progress, event)
+      try { save(record) } catch (error) { console.error('Could not save experiment progress.', error) }
+    }
     try {
-      record.results = await run(record.specs)
+      record.results = await run(record.specs, onProgress)
       record.status = 'complete'
     } catch (error) {
       record.status = 'failed'
       record.error = error.message || 'Local simulation failed.'
+      for (const entry of record.progress.experiments) {
+        if (entry.status === 'complete') continue
+        entry.status = 'failed'
+        entry.finished_at ??= new Date().toISOString()
+      }
     } finally {
+      record.progress.finished_at = new Date().toISOString()
       try {
         save(record)
       } finally {
@@ -112,7 +161,10 @@ export function experimentRoutes({directory, run}) {
         ? send(200, publicRecord(previous))
         : fail(409, 'This experiment ID already has different inputs.')
       if (active) return fail(429, 'A local experiment is already running.')
-      const record = {id: key, specs: input.specs, status: 'running', createdAt: new Date().toISOString()}
+      const record = {
+        id: key, specs: input.specs, status: 'running', createdAt: new Date().toISOString(),
+        progress: initialProgress(input.specs)
+      }
       save(record)
       active = key
       send(202, publicRecord(record))
