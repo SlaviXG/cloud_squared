@@ -21,6 +21,14 @@ winds.to_netcdf("data/arco-smoke.nc", engine="scipy")
 
 ## Preparing a regional historical run
 
+Run the regional download from the repository root with network access. It reads the public Google Research archive anonymously and saves the 49 hourly snapshots from 28 March 12:00 UTC to 30 March 12:00 UTC, 2024. The crop covers 20°W–25°E and 20–55°N at both pressure levels. The archive may transfer full global chunks while extracting this smaller region.
+
+```sh
+uv run --extra netcdf --with 'zarr>=3' --with gcsfs python -m data.prepare_era5
+```
+
+The default output is `data/era5-easter-2024-regional.nc`. The preparation command preserves the hourly data, records the bounds and provenance, and checks for missing timestamps. Review the wind coverage and study anchors before interpreting a regional replay.
+
 The bundled sample supports starts inside its Algeria grid and trajectories whose
 requested interval stays within 00:00–01:00 UTC. Forward starts anchor the
 earliest time and backward arrivals anchor the latest time. The coverage check
