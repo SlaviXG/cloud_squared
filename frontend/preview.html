@@ -451,10 +451,7 @@ function draw(){
  if(wind && Math.max(...windAlpha)>.002){
   // Under destination-over, earlier layers stay on top: streaks, borders, then speed colours.
   // The streaks follow the visible level; the speed colours crossfade between levels.
-  // Once parcels are moving they lead and the wind steps back to context.
-  const parcels=time>0?release:0
-  const streakShare=1-.6*parcels, colourShare=1-.28*parcels
-  c.globalAlpha=Math.min(1,windAlpha[0]+windAlpha[1])*streakShare
+  c.globalAlpha=Math.min(1,windAlpha[0]+windAlpha[1])
   flow?.draw(c,projection,{level:windLevel(),date:stamp})
   c.globalAlpha=1
   if(windShown())c.drawImage(over,0,0,innerWidth,innerHeight)
@@ -462,7 +459,7 @@ function draw(){
   const [top,under]=windLevel()===850?[0,1]:[1,0]
   const layers=[[top,windAlpha[top]],[under,Math.min(1,windAlpha[under]*(1+windAlpha[top]))]]
   for(const [i,opacity] of layers)if(opacity>.002)
-   wind.draw(c,projection,versor.cartesian,{level:[850,700][i],date:stamp,opacity:opacity*colourShare})
+   wind.draw(c,projection,versor.cartesian,{level:[850,700][i],date:stamp,opacity})
  }
  c.drawImage(base,0,0,innerWidth,innerHeight)
  c.restore()
