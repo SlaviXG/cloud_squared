@@ -1,6 +1,7 @@
 // Claude planner chat panel. Claude proposes ExperimentSpecs; the local solver
 // computes them only after the user presses Run; Claude then interprets the
 // computed summary. Model text is always inserted as text, never as HTML.
+import {makeDraggable} from './panel-drag.js'
 
 const DATASET_LABELS = {
   'era5-easter-2024-global': 'ERA5 Easter 2024 · global',
@@ -85,8 +86,18 @@ function el(tag, className, text) {
   return node
 }
 
-const ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" ' +
-  'stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M4 5.5h16v10H9l-5 4z"/></svg>'
+const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10H9l-5 4z"/></svg>'
+const GAP = 14
+
+/**
+ * Pure: the free vertical band between the page header and the playback footer,
+ * as [top, bottom] offsets in px. Falls back to fixed insets when either is missing.
+ */
+export function freeBand(headerBottom, footerTop, viewportHeight, gap = GAP) {
+  const top = Number.isFinite(headerBottom) ? headerBottom + gap : 200
+  const bottom = Number.isFinite(footerTop) ? Math.max(gap, viewportHeight - footerTop + gap) : 120
+  return [Math.round(top), Math.round(bottom)]
+}
 
 /**
  * Mount the chat. `submit(specs)` must run the batch locally and resolve
@@ -110,6 +121,10 @@ export function mountChat({submit, onResults, fetchImpl} = {}) {
   panel.setAttribute('aria-label', 'Experiment planner chat')
 
   const head = el('div', 'cloud2-chat-head')
+  head.tabIndex = 0
+  head.setAttribute('role', 'group')
+  head.setAttribute('aria-label', 'Move planner with arrow keys')
+  head.title = 'Drag to move · Double-click to reset position'
   const title = el('strong', null, 'Experiment planner')
   const note = el('small', null, 'Claude proposes specs · the local solver computes')
   const close = el('button', 'cloud2-chat-close', '×')
@@ -136,11 +151,33 @@ export function mountChat({submit, onResults, fetchImpl} = {}) {
   panel.append(head, log, form)
   document.body.append(panel, toggle)
 
+  // Keep the toggle and the panel in the free band between header and footer.
+  function layout() {
+    const header = document.querySelector('header')?.getBoundingClientRect()
+    const footer = document.querySelector('footer')?.getBoundingClientRect()
+    const [top, bottom] = freeBand(header?.bottom, footer?.top, window.innerHeight)
+    for (const node of [panel, toggle]) {
+      node.style.setProperty('--chat-top', top + 'px')
+      node.style.setProperty('--chat-bottom', bottom + 'px')
+    }
+  }
+  layout()
+  window.addEventListener('resize', layout)
+  if (window.ResizeObserver) {
+    const observer = new window.ResizeObserver(layout)
+    for (const node of document.querySelectorAll('header, footer')) observer.observe(node)
+  }
+  const fit = makeDraggable(panel, head)
+
   function setOpen(open) {
     panel.hidden = !open
+    toggle.hidden = open
     toggle.setAttribute('aria-expanded', String(open))
-    if (open) input.focus()
-    else toggle.focus()
+    if (open) {
+      layout()
+      fit()
+      input.focus({preventScroll: true})
+    } else toggle.focus()
   }
   toggle.addEventListener('click', () => setOpen(panel.hidden))
   close.addEventListener('click', () => setOpen(false))
@@ -259,6 +296,9 @@ export function mountChat({submit, onResults, fetchImpl} = {}) {
       input.focus()
     }
   })
+
+  // ?chat opens the planner on load, for demos and screenshots.
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('chat')) setOpen(true)
 
   return {open: () => setOpen(true), close: () => setOpen(false), panel, toggle}
 }

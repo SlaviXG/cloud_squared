@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {specCard, formatUtc, assistantTurn, errorText, mountChat} from '../frontend/chat.js'
+import {specCard, formatUtc, assistantTurn, errorText, freeBand, mountChat} from '../frontend/chat.js'
 import {planRoute} from '../frontend/plan-route.js'
 
 const spec = {
@@ -28,6 +28,12 @@ test('helpers format history and errors', () => {
   assert.equal(assistantTurn('Hi'), 'Hi')
   assert.match(assistantTurn('Plan', [spec]), /\[Proposed: dust-fwd-850: 850 hPa forward/)
   assert.match(errorText('No ANTHROPIC_API_KEY is set.'), /works without it/)
+})
+
+test('chat sits in the band between header and footer', () => {
+  assert.deepEqual(freeBand(205, 897, 980), [219, 97])
+  assert.deepEqual(freeBand(undefined, undefined, 980), [200, 120])
+  assert.deepEqual(freeBand(100, 1200, 980), [114, 14])
 })
 
 test('mountChat is a no-op on file:// pages', () => {
