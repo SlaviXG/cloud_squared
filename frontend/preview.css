@@ -117,3 +117,24 @@ body.era5 .ticks{background:linear-gradient(90deg,#ecf7ff78 1px,transparent 1px)
 #windLegend{margin-top:14px;width:200px;font-size:11px;color:#d8ecf6;display:grid;gap:5px}
 #windLegend .bar{height:6px;border-radius:3px}
 #windLegend .scale{display:flex;justify-content:space-between;opacity:.7;font-variant-numeric:tabular-nums}
+
+/* Loading and entrance. The brand stays put; the globe and controls fade in, the wind follows. */
+canvas{transition:opacity .7s cubic-bezier(.2,.7,.2,1),filter .7s cubic-bezier(.2,.7,.2,1)}
+:is(.layers,nav,footer,#liveControls){transition:opacity .6s ease-out .15s}
+body.booting canvas{opacity:0;filter:blur(6px)}
+body.booting :is(.layers,nav,footer,#liveControls){opacity:0;pointer-events:none}
+#loader{position:fixed;z-index:3;left:50%;top:46%;translate:-50% -50%;display:grid;justify-items:center;gap:9px;pointer-events:none;color:#d6e8f0;font-size:12px;letter-spacing:.3px;text-shadow:0 1px 8px #020a14;transition:opacity .7s ease-out}
+#loader.done{opacity:0}
+#loader i{position:relative;display:block;width:132px;height:2px;border-radius:1px;background:#ffffff1f;overflow:hidden}
+#loader i:after{content:"";position:absolute;inset:0;background:#e9f6fb;transform-origin:left;scale:var(--p,0) 1;transition:scale .25s ease-out}
+#loader.indeterminate i:after{scale:.32 1;transition:none;animation:sweep 1.5s cubic-bezier(.45,0,.55,1) infinite}
+#loader span{animation:breathe 2.4s ease-in-out infinite}
+@keyframes sweep{from{translate:-33% 0}to{translate:100% 0}}
+@keyframes breathe{50%{opacity:.55}}
+#windLegend:not([hidden]){animation:appear .9s ease-out both}
+@keyframes appear{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){
+ canvas,:is(.layers,nav,footer,#liveControls),#loader{transition-duration:.12s;transition-delay:0s}
+ body.booting canvas{filter:none}
+ #loader span,#loader.indeterminate i:after,#windLegend:not([hidden]){animation:none}
+}

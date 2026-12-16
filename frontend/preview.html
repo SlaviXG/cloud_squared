@@ -5,7 +5,7 @@
 <title>Cloud² · Atmospheric transport</title>
 <link rel="stylesheet" href="./preview.css">
 <link rel="stylesheet" href="./chat.css">
-</head><body>
+</head><body class="booting">
 <canvas tabindex="0" aria-label="Drag or use Shift plus arrow keys to rotate Earth. Left and right step one hour. Scroll or pinch to zoom. Home resets the view. Space plays or pauses."></canvas>
 <header>
  <div class="brand"><h1>Cloud²</h1><span>Atmospheric transport</span></div>
@@ -42,6 +42,7 @@
  </div>
  <div class="readout"><time id="date"></time><span id="elapsed"></span></div>
 </footer>
+<div id="loader" role="status" aria-live="polite"><span>Loading experiment</span><i></i></div>
 <script type="module">
 import smokeRuns from '../data/arco-smoke.results.json'
 import regionalURL from '../data/era5-easter-2024-global.results.json?url'
@@ -57,6 +58,10 @@ async function readJSON(url){
  return response.json()
 }
 const params=new URLSearchParams(location.search)
+const loader=document.querySelector('#loader')
+// Start the large wind download first. Its layers fade in when the grid is ready.
+const windBytes=readWind(windURL)
+windBytes.catch(()=>{}) // handled where the layers are built
 const [countries,forwardLow,forwardHigh,low,high,regionalRuns]=await Promise.all(
  ['/countries.geojson',forwardLowURL,forwardHighURL,lowURL,highURL,regionalURL].map(readJSON)
 )
@@ -78,23 +83,74 @@ import {mountLab} from './lab.js'
 import {terrain} from './terrain.js'
 import {windField,SPEED_STOPS} from './windfield.js'
 import {windFlow} from './windflow.js'
+import {fader,smooth,loadProgress} from './fade.js'
 let relief,wind,flow
+// Layers ease in and out instead of popping: shaded relief, wind speed per level, parcels per level.
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)')
+const ms=duration=>reducedMotion.matches?Math.min(120,duration):duration
+const reliefFade=fader(0), levelFades=[fader(0),fader(0)], windFades={850:fader(0),700:fader(0)}
+const fades=()=>[reliefFade,...levelFades,windFades[850],windFades[700]]
+// One shared frame loop for fades and the moving streaks. It stops when nothing changes.
+let ticking=0
+function animate(){
+ if(!ticking)ticking=requestAnimationFrame(loop)
+}
+function loop(now){
+ ticking=0
+ if(document.hidden)return
+ const reliefBusy=reliefFade.busy(now)
+ const busy=reliefBusy || fades().some(f=>f.busy(now))
+ // Playback and camera motion draw their own frames.
+ if(!frame && !motion){
+  if(reliefBusy)paint()
+  else if(busy || windShown())draw()
+ }
+ if(busy || windShown())animate()
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)animate()})
 // The global wind grid ships gzipped. Decompress unless the server already did.
+// Read it as a stream so the loader can show real progress when the size is known.
 async function readWind(url){
- const packed=await (await fetch(url)).arrayBuffer()
+ const response=await fetch(url)
+ if(!response.ok)throw new Error('Failed to load '+url)
+ const {nx,ny,levels_hpa,times_utc}=windHeader
+ const sizes={
+  contentLength:+response.headers.get('content-length')||0,
+  encoded:!!response.headers.get('content-encoding'),
+  decodedSize:nx*ny*levels_hpa.length*times_utc.length*2
+ }
+ const chunks=[]
+ let received=0
+ if(response.body){
+  const reader=response.body.getReader()
+  for(;;){
+   const {done,value}=await reader.read()
+   if(done)break
+   if(!chunks.length)sizes.gzipBody=value[0]===0x1f && value[1]===0x8b
+   chunks.push(value)
+   received+=value.length
+   loading('Loading ERA5 winds',loadProgress(received,sizes))
+  }
+ }else chunks.push(new Uint8Array(await response.arrayBuffer()))
+ loading('Preparing ERA5 winds',null)
+ const packed=await new Blob(chunks).arrayBuffer()
  const bytes=new Uint8Array(packed,0,2)
  if(bytes[0]!==0x1f || bytes[1]!==0x8b)return packed
  return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
-readWind(windURL).then(async buffer=>{
- wind=await windField(windHeader,buffer)
- flow=windFlow(windHeader,buffer)
- refresh()
- // Keep the streaks moving while playback is paused. Playback frames draw on their own.
- const idle=()=>{if(windShown() && !frame && !document.hidden)draw();requestAnimationFrame(idle)}
- requestAnimationFrame(idle)
-}).catch(console.warn)
-terrain().then(render=>{relief=render;refresh()}).catch(console.warn)
+// A quiet status line with a thin progress rule. Null progress shows a slow indeterminate sweep.
+function loading(text,progress){
+ if(!loader || loader.classList.contains('done'))return
+ const label=loader.querySelector('span')
+ if(label.textContent!==text)label.textContent=text
+ loader.classList.toggle('indeterminate',progress==null)
+ loader.style.setProperty('--p',progress==null?'0':progress.toFixed(3))
+}
+function loaded(){
+ loader.classList.add('done')
+ setTimeout(()=>loader.remove(),900)
+}
+terrain().then(render=>{relief=render;reliefFade.set(1,performance.now(),ms(900));refresh();animate()}).catch(console.warn)
 const timeline=document.querySelector('.timeline')
 const prev=document.querySelector('#prev'), next=document.querySelector('#next')
 const forwardButton=document.querySelector('#forward'), backwardButton=document.querySelector('#backward')
@@ -266,7 +322,11 @@ function paint(){
  b.fillStyle='#081d30';b.shadowColor='#4bb2ef80';b.shadowBlur=20;b.fill();b.shadowBlur=0
  b.strokeStyle='#75b9d6';b.stroke()
  b.beginPath();mapPath(countries);b.fillStyle='#213e4b';b.fill()
- relief?.(b,projection,versor.cartesian,historical)
+ if(relief){
+  b.globalAlpha=reliefFade.at(performance.now())
+  relief(b,projection,versor.cartesian,historical)
+  b.globalAlpha=1
+ }
  b.strokeStyle='#496878';b.lineWidth=.85;b.stroke()
  b.beginPath();mapPath(grid);b.strokeStyle='#b4dfff12';b.stroke()
  const shade=b.createRadialGradient(...center,r*.65,...center,r)
@@ -286,6 +346,10 @@ function refresh(){
  if(!pending)pending=requestAnimationFrame(paint)
 }
 function draw(){
+ const now=performance.now()
+ checks.forEach((check,j)=>levelFades[j].set(check.checked && !check.disabled?1:0,now,ms(420)))
+ for(const level of [850,700])windFades[level].set(windShown() && windLevel()===level?1:0,now,ms(1100))
+ if(fades().some(f=>f.busy(now)))animate()
  c.clearRect(0,0,innerWidth,innerHeight)
  const time=playhead ?? playback.minutes[+slider.value] ?? 0
  const {index:n,fraction}=playback.positionAt(time)
@@ -306,9 +370,13 @@ function draw(){
  if(!playback.origin){
   c.drawImage(base,0,0,innerWidth,innerHeight);return
  }
+ // Parcels grow in from the release point over the first stretch of the run.
+ const ramp=closeView()?10:120
+ const release=time<ramp?smooth(time/ramp):1
  if(time>0)runs.forEach(run=>{
   const j=run.pressure_hpa===850?0:1
-  if(!checks[j].checked)return
+  const shown=levelFades[j].at(now)
+  if(shown<=.002)return
   c.strokeStyle=c.fillStyle=checks[j].parentElement.style.color
   for(const {points} of run.trajectories){
    if(!points.length)continue
@@ -316,10 +384,11 @@ function draw(){
    if(!pathCoordinates.has(points))pathCoordinates.set(points,smoothTrajectory(points.map(p=>[p.lon_deg,p.lat_deg])))
    const {coordinates,head}=pathCoordinates.get(points).upTo(n,fraction)
    c.beginPath();trailPath({type:'LineString',coordinates})
-   c.globalAlpha=.55;c.lineWidth=1.6;c.stroke();c.globalAlpha=1
+   c.globalAlpha=.55*shown;c.lineWidth=1.6;c.stroke();c.globalAlpha=shown
    if(head && visible(head)){
-    c.beginPath();c.arc(...projection(head),3,0,Math.PI*2);c.fill()
+    c.beginPath();c.arc(...projection(head),3*(.45+.55*release),0,Math.PI*2);c.fill()
    }
+   c.globalAlpha=1
   }
  })
  const start=[playback.origin.lon_deg,playback.origin.lat_deg]
@@ -329,10 +398,9 @@ function draw(){
  const [x,y]=projection(start)
  c.save()
  c.globalCompositeOperation='destination-out'
- if(!historical && time>0 && time<120){
-  const t=time/120
+ if(time>0 && release<1){
   c.fillStyle='black'
-  c.globalAlpha=1-t*t*(3-2*t)
+  c.globalAlpha=1-release
   c.fillRect(0,0,innerWidth,innerHeight)
   c.globalAlpha=1
  }
@@ -347,11 +415,19 @@ function draw(){
  }
  c.globalCompositeOperation='destination-over'
  if(!historical)drawHeat(n)
- if(windShown()){
+ const windAlpha=[850,700].map(level=>windFades[level].at(now))
+ if(wind && Math.max(...windAlpha)>.002){
   // Under destination-over, earlier layers stay on top: streaks, borders, then speed colours.
+  // The streaks follow the visible level; the speed colours crossfade between levels.
+  c.globalAlpha=Math.min(1,windAlpha[0]+windAlpha[1])
   flow?.draw(c,projection,{level:windLevel(),date:stamp})
-  c.drawImage(over,0,0,innerWidth,innerHeight)
-  wind.draw(c,projection,versor.cartesian,{level:windLevel(),date:stamp})
+  c.globalAlpha=1
+  if(windShown())c.drawImage(over,0,0,innerWidth,innerHeight)
+  // The outgoing level sits under the incoming one. Lift it a little so the crossfade does not dip.
+  const [top,under]=windLevel()===850?[0,1]:[1,0]
+  const layers=[[top,windAlpha[top]],[under,Math.min(1,windAlpha[under]*(1+windAlpha[top]))]]
+  for(const [i,opacity] of layers)if(opacity>.002)
+   wind.draw(c,projection,versor.cartesian,{level:[850,700][i],date:stamp,opacity})
  }
  c.drawImage(base,0,0,innerWidth,innerHeight)
  c.restore()
@@ -563,6 +639,16 @@ checks.forEach(el=>el.onchange=()=>{windLegend();draw()})
 window.onresize=()=>resize()
 selectDirection(true)
 resize(true)
+// The globe and controls fade in once the first frame is painted. The wind follows.
+requestAnimationFrame(()=>document.body.classList.remove('booting'))
+if(historical)loading('Loading ERA5 winds',null)
+else loaded()
+windBytes.then(async buffer=>{
+ wind=await windField(windHeader,buffer)
+ flow=windFlow(windHeader,buffer)
+ refresh()
+ animate()
+}).catch(console.warn).finally(()=>{if(!loader.classList.contains('done'))loaded()})
 // Ask Claude: it proposes specs, the local solver runs them, the globe replays them.
 if(import.meta.env.DEV){
  const [{mountChat},{runAndWait}]=await Promise.all([import('./chat.js'),import('./local-runs.js')])
