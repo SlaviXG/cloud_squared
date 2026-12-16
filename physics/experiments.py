@@ -22,6 +22,7 @@ def run_batch(specs):
             "synthetic-playback",
             "arco-smoke",
             "era5-easter-2024-regional",
+            "era5-easter-2024-global",
         ):
             raise ValueError("Choose a bundled wind dataset.")
         if (

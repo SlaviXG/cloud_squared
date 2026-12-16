@@ -3,6 +3,7 @@
 // computed summary. Model text is always inserted as text, never as HTML.
 
 const DATASET_LABELS = {
+  'era5-easter-2024-global': 'ERA5 Easter 2024 · global',
   'era5-easter-2024-regional': 'ERA5 Easter 2024',
   'synthetic-playback': 'Synthetic playback',
   'arco-smoke': 'ERA5 smoke hour'

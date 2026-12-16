@@ -39,6 +39,13 @@ MAX_PARCELS_PER_LEVEL = _limit("MAX_PARCELS", 225)
 MAX_SAMPLES = _limit("MAX_SAMPLES", 250_000)
 
 DATASETS = {
+    "era5-easter-2024-global": {
+        "kind": "historical",
+        "start": "2024-03-27T14:00:00Z",
+        "end": "2024-03-30T17:00:00Z",
+        "box": (-180.0, -90.0, 180.0, 90.0),
+        "label": "Historical ERA5 reanalysis, hourly u/v, whole globe",
+    },
     "era5-easter-2024-regional": {
         "kind": "historical",
         "start": "2024-03-27T14:00:00Z",
@@ -154,6 +161,10 @@ def system_prompt(locked=None):
         "is computed.",
         "",
         "Datasets:",
+        "- era5-easter-2024-global: historical ERA5 reanalysis, hourly u/v winds "
+        "at 850 and 700 hPa over the whole globe at 0.25°, 2024-03-27T14:00Z to "
+        "2024-03-30T17:00Z (75 h). Prefer it for the Easter 2024 case: parcels "
+        "cannot leave the domain.",
         "- era5-easter-2024-regional: historical ERA5 reanalysis, hourly u/v winds "
         "at 850 and 700 hPa, 20°W–25°E and 20–55°N, 2024-03-27T14:00Z to "
         "2024-03-30T17:00Z (75 h). The whole run interval and every starting parcel "
