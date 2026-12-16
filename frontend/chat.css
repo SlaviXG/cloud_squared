@@ -1,0 +1,38 @@
+.cloud2-chat-toggle{position:fixed;z-index:3;left:var(--edge,24px);bottom:calc(var(--edge,24px) * .8 + 76px + env(safe-area-inset-bottom));display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px 0 11px;color:#e3f1f6;font:500 13px system-ui;background:#06121db0;border:1px solid #c9e9ff24;border-radius:17px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 2px 12px #04131c44;cursor:pointer}
+.cloud2-chat-toggle[aria-expanded=true]{color:#a8e5f1;background:#0a2030d0}
+.cloud2-chat-toggle:focus-visible,.cloud2-chat button:focus-visible,.cloud2-chat textarea:focus-visible{outline:2px solid #a8e5f1;outline-offset:2px}
+.cloud2-chat{position:fixed;z-index:3;left:var(--edge,24px);bottom:calc(var(--edge,24px) * .8 + 120px + env(safe-area-inset-bottom));width:min(360px,100vw - 2 * var(--edge,24px));max-height:min(560px,100vh - 220px);display:flex;flex-direction:column;color:#f0f7fa;font:13px/1.45 system-ui;background:#06121db0;border:1px solid #c9e9ff24;border-radius:14px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 7px 28px #0003;overflow:hidden}
+.cloud2-chat[hidden]{display:none}
+.cloud2-chat-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:11px 12px 9px;border-bottom:1px solid #c9e9ff1a}
+.cloud2-chat-head strong{display:block;font-weight:600}
+.cloud2-chat-head small{color:#b3c4cf;font-size:11px}
+.cloud2-chat-close{width:26px;height:26px;color:#b3c4cf;background:none;border:0;border-radius:6px;font-size:18px;line-height:1;cursor:pointer}
+.cloud2-chat-close:hover{color:#fff;background:#ffffff12}
+.cloud2-chat-log{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-height:80px}
+.cloud2-chat-hint{margin:0;color:#b3c4cf;font-size:12px}
+.cloud2-msg{white-space:pre-wrap;word-wrap:break-word;padding:7px 10px;border-radius:10px;max-width:92%}
+.cloud2-user{align-self:flex-end;background:#a3eafa1f;border:1px solid #a8e5f133}
+.cloud2-assistant{align-self:flex-start;background:#ffffff0c;border:1px solid #c9e9ff1a}
+.cloud2-status{align-self:flex-start;color:#b3c4cf;font-style:italic;padding:2px 2px}
+.cloud2-error{align-self:stretch;max-width:none;color:#ffd7cf;background:#5a1d1440;border:1px solid #ff8a7040}
+.cloud2-explain{align-self:stretch;max-width:none;background:#0e2a3a99;border:1px solid #a8e5f140}
+.cloud2-explain p{margin:4px 0 0}
+.cloud2-explain-label{color:#a8e5f1;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.cloud2-cards{display:flex;flex-direction:column;gap:6px}
+.cloud2-card{padding:8px 10px;background:#081622b8;border:1px solid #c9e9ff24;border-radius:9px}
+.cloud2-card-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-weight:600}
+.cloud2-badge{font:600 10px ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.05em;padding:2px 6px;border-radius:5px}
+.cloud2-badge.era5{color:#bff3c9;background:#2f8a4a33;border:1px solid #7fe0a040}
+.cloud2-badge.synthetic{color:#ffe2a8;background:#9a6a1033;border:1px solid #ffc96040}
+.cloud2-card dl{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;margin:0;font-size:12px;font-variant-numeric:tabular-nums}
+.cloud2-card dt{color:#b3c4cf}
+.cloud2-card dd{margin:0}
+.cloud2-card-id{display:block;margin-top:4px;color:#8fa6b3;font:10px ui-monospace,"SF Mono",Menlo,monospace}
+.cloud2-receptor{margin:0;color:#b3c4cf;font-size:12px}
+.cloud2-run,.cloud2-chat-send{height:32px;padding:0 14px;color:#06121d;background:#a8e5f1;border:0;border-radius:7px;font:600 13px system-ui;cursor:pointer}
+.cloud2-run{align-self:flex-start}
+.cloud2-run:disabled,.cloud2-chat-send:disabled{opacity:.5;cursor:default}
+.cloud2-chat-form{display:flex;gap:6px;align-items:flex-end;padding:8px 10px 10px;border-top:1px solid #c9e9ff1a}
+.cloud2-chat-form textarea{flex:1;resize:none;min-height:34px;max-height:120px;padding:7px 9px;color:#f0f7fa;font:13px/1.4 system-ui;background:#ffffff0d;border:1px solid #c9e9ff24;border-radius:8px}
+.cloud2-chat-form textarea::placeholder{color:#8fa6b3}
+@media(max-width:640px){.cloud2-chat-toggle{bottom:calc(16px + 96px + env(safe-area-inset-bottom))}.cloud2-chat{bottom:calc(16px + 138px + env(safe-area-inset-bottom));max-height:calc(100vh - 200px)}}

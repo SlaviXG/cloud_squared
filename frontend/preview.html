@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloud² · Atmospheric transport</title>
 <link rel="stylesheet" href="./preview.css">
+<link rel="stylesheet" href="./chat.css">
 </head><body>
 <canvas tabindex="0" aria-label="Drag or use Shift plus arrow keys to rotate Earth. Left and right step one hour. Scroll or pinch to zoom. Home resets the view. Space plays or pauses."></canvas>
 <header>
@@ -554,6 +555,15 @@ checks.forEach(el=>el.onchange=()=>{windLegend();draw()})
 window.onresize=()=>resize()
 selectDirection(true)
 resize(true)
+// Ask Claude: it proposes specs, the local solver runs them, the globe replays them.
+if(import.meta.env.DEV){
+ const [{mountChat},{runAndWait}]=await Promise.all([import('./chat.js'),import('./local-runs.js')])
+ let last
+ mountChat({
+  submit:async specs=>{last=await runAndWait(specs);return last.results},
+  onResults:()=>openLocalRun(last.results,last.record)
+ })
+}
 // ?t=<minutes> opens playback at that point, for demos and screenshots.
 if(params.has('t') && playback.last){
  playhead=Math.max(0,Math.min(playback.minutes[playback.last],+params.get('t')||0))

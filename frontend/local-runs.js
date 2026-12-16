@@ -33,6 +33,23 @@ export function matchResults(specs,results){
   return ordered
 }
 
+// Submit a batch to the local run API, wait for it, and return the matched results.
+export async function runAndWait(specs,{timeoutMs=120000}={}){
+  const id=crypto.randomUUID()
+  await request('',{id,specs})
+  const started=Date.now()
+  while(Date.now()-started<timeoutMs){
+    const record=(await request()).find(item=>item.id===id)
+    if(record?.status==='failed')throw Error(record.error || 'Local run failed.')
+    if(record?.status==='complete'){
+      const results=await request('/'+encodeURIComponent(id)+'/result')
+      return {results:matchResults(record.specs,results),record}
+    }
+    await new Promise(resolve=>setTimeout(resolve,700))
+  }
+  throw Error('The local run is taking too long. Check Saved runs later.')
+}
+
 export function mountLocalRuns(root,makeSpecs,replay){
   const el=selector=>root.querySelector(selector)
   const saved=el('#saved')

@@ -3,6 +3,7 @@ import {execFile} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import {experimentRoutes} from './experiment-routes.js'
+import {planRoute} from './plan-route.js'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 
@@ -46,6 +47,7 @@ export default defineConfig({
   },{
     name:'cloud2-local-track',
     configureServer(server){
+      server.middlewares.use(planRoute({root}))
       server.middlewares.use(experimentRoutes({
         directory: join(root, '.cloud2-runs'),
         run: runExperimentBatch
