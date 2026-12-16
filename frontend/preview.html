@@ -324,8 +324,8 @@ let min,normal,max,center
 let motion,moving=false,cameraIdleAt=0,playbackStart=null,mapRevision=0
 let viewport,resizePending=false,recenterPending=false,presentationScale=1,surfaceRatio=1
 function resizeSurfaces(){
- const requested=moving?Math.min(viewport.dpr,1):viewport.dpr
- const {width,height,ratio}=surfaceSize(viewport.width,viewport.height,requested,moving)
+ // Full resolution while the camera moves too: a softer frame during gestures reads as blur.
+ const {width,height,ratio}=surfaceSize(viewport.width,viewport.height,viewport.dpr)
  surfaceRatio=ratio
  for(const ctx of [b,c,o]){
   if(ctx.canvas.width!==width)ctx.canvas.width=width
@@ -381,7 +381,8 @@ function paint(now){
  b.beginPath();b.arc(...center,r,0,Math.PI*2)
  b.fillStyle='#081d30';b.shadowColor='#4bb2ef80';b.shadowBlur=20;b.fill();b.shadowBlur=0
  b.strokeStyle='#75b9d6';b.lineWidth=.85;b.stroke()
- const shapes=moving ? motionMap : null
+ // Full-detail coastlines and borders during gestures too.
+ const shapes=null
  const borders=new Path2D()
  shapePath.context(borders)(shapes?.land ?? countries)
  b.fillStyle='#213e4b';b.fill(borders)
@@ -405,7 +406,8 @@ function paint(now){
   o.clearRect(0,0,innerWidth,innerHeight)
   o.strokeStyle='#c9e6f2a0';o.lineWidth=.7;o.stroke(borders)
  }
- if(!moving){
+ {
+  // Country names stay visible while the camera moves.
   const origin=playback.origin
   const obstacles=['header','nav','footer'].map(selector=>document.querySelector(selector).getBoundingClientRect())
   countryLabels(showWind?o:b,projection,normal,origin?[origin.lon_deg,origin.lat_deg]:null,obstacles,presentationScale)

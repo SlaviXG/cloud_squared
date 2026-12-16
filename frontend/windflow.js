@@ -119,8 +119,8 @@ export function windFlow(header, buffer) {
       ex[i] = (px[i] - cc[i] * k) / 0.5
       ey[i] = (py[i] - cc[i] * k) / 0.5
     }
-    sizingNeeded = moving
-    if (moving && count) return
+    // Keep the streak count matched to the view during gestures too, so a zoom never thins the flow.
+    sizingNeeded = false
     // Streak density follows the visible area that carries wind data.
     let hits = 0
     const grid = 16
@@ -281,7 +281,7 @@ export function windFlow(header, buffer) {
       layer = canvas.getContext('2d')
     }
     const requested = globalThis.devicePixelRatio || 1
-    const {width: w, height: h, ratio} = surfaceSize(width, height, moving ? Math.min(requested, 1) : requested, moving)
+    const {width: w, height: h, ratio} = surfaceSize(width, height, requested)
     if (canvas.width !== w || canvas.height !== h) {
       if (canvas.width !== w) canvas.width = w
       if (canvas.height !== h) canvas.height = h
