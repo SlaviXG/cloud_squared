@@ -77,3 +77,25 @@ details[open] summary{padding-bottom:12px}
 .pick-delete:hover{background:#ffffff14;color:#e6f2f8}
 .pick-delete.confirm{background:#3a1d24;color:#ffb3b3}
 .pick-delete.confirm span{display:inline}
+
+@media (min-width:1800px) and (min-height:700px){
+ :host{font-size:calc(13 * var(--present-px))}
+ aside{
+  top:calc(var(--edge) + 60 * var(--present-px));
+  width:calc(354 * var(--present-px));
+  max-height:calc(100dvh - var(--edge) - 162 * var(--present-px));
+ }
+ strong{font-size:calc(16 * var(--present-px))}
+ #close{font-size:calc(22 * var(--present-px))}
+ .pick-main{font-size:calc(13 * var(--present-px))}
+ :is(.sub,#reason,label,input,select,#problem,#summary,summary,#saved .bar,.run span,.pick-sub,.ca,.ca-name){font-size:calc(12 * var(--present-px))}
+ :is(h3,.badge,.change,.pick-delete,.ca-idle,.ca-count,.ca-state){font-size:calc(11 * var(--present-px))}
+ .row{min-height:calc(37 * var(--present-px))}
+ input,select{max-width:calc(145 * var(--present-px))}
+ select{width:calc(131 * var(--present-px))}
+ input{width:calc(104 * var(--present-px))}
+ input[type=datetime-local]{width:calc(182 * var(--present-px));max-width:calc(182 * var(--present-px))}
+ .pick-delete,.ca-rows li{height:calc(24 * var(--present-px))}
+ .ca-head{height:calc(34 * var(--present-px))}
+ .ca-idle{height:calc(22 * var(--present-px))}
+}

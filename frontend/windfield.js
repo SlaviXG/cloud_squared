@@ -1,3 +1,5 @@
+import {surfaceSize} from './render-surface.js'
+
 // ERA5 wind speed under the trails. Sampled per pixel in the same orthographic frame
 // as D3 and blended between hourly snapshots. Display only: the solver reads the NetCDF.
 
@@ -99,9 +101,13 @@ export async function windField(header, buffer) {
       const hour = this.hourAt(date)
       const lo = Math.floor(hour), hi = Math.min(last, lo + 1)
       const [x, y] = projection.translate(), r = projection.scale()
-      const d = Math.min(devicePixelRatio, 1.5, maxDpr)
-      const w = Math.round(innerWidth * d), h = Math.round(innerHeight * d)
-      if (layer.width !== w || layer.height !== h) {layer.width = w; layer.height = h; gl.viewport(0, 0, w, h)}
+      const requested = Math.min(devicePixelRatio, 1.5, maxDpr)
+      const {width: w, height: h, ratio: d} = surfaceSize(innerWidth, innerHeight, requested)
+      if (layer.width !== w || layer.height !== h) {
+        if (layer.width !== w) layer.width = w
+        if (layer.height !== h) layer.height = h
+        gl.viewport(0, 0, w, h)
+      }
       const unit = (dx, dy) => cartesian(projection.invert([x + dx * r, y + dy * r]))
       gl.uniformMatrix3fv(axes, false, [...unit(1, 0), ...unit(0, -1), ...unit(0, 0)])
       gl.uniform3f(globe, x * d, h - y * d, r * d)

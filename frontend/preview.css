@@ -138,3 +138,38 @@ body.booting :is(.layers,nav,footer,#liveControls){opacity:0;pointer-events:none
  body.booting canvas{filter:none}
  #loader span,#loader.indeterminate i:after,#windLegend:not([hidden]){animation:none}
 }
+
+@media (min-width:1800px) and (min-height:700px){
+ :root{
+  --present-px:clamp(1px,calc(100vw / 1700),1.85px);
+  --edge:clamp(56px,3vw,calc(56 * var(--present-px)));
+ }
+ body{font-size:calc(14 * var(--present-px))}
+ h1{font-size:calc(28 * var(--present-px));line-height:calc(36 * var(--present-px))}
+ .brand span,.study button{font-size:calc(13 * var(--present-px))}
+ label{height:calc(33 * var(--present-px))}
+ label small{font-size:calc(12 * var(--present-px))}
+ label input{width:calc(27 * var(--present-px));height:calc(26 * var(--present-px))}
+ label input:after{width:calc(7 * var(--present-px));height:calc(7 * var(--present-px))}
+ #windLegend{width:calc(200 * var(--present-px));font-size:calc(11 * var(--present-px));gap:calc(5 * var(--present-px))}
+ #windLegend .bar{height:calc(6 * var(--present-px))}
+ nav{border-radius:calc(24 * var(--present-px))}
+ :is(nav,.transport) button{width:calc(42 * var(--present-px));height:calc(42 * var(--present-px))}
+ #play{width:calc(46 * var(--present-px));height:calc(46 * var(--present-px))}
+ :is(nav,.transport) svg{width:calc(21 * var(--present-px));height:calc(21 * var(--present-px))}
+ #play svg{width:calc(23 * var(--present-px));height:calc(23 * var(--present-px))}
+ .timeline{height:calc(52 * var(--present-px));--thumb-half:calc(5 * var(--present-px))}
+ .track{top:calc(19 * var(--present-px))}
+ .track:after{width:calc(2 * var(--thumb-half));height:calc(2 * var(--thumb-half))}
+ .ticks{top:calc(7 * var(--present-px));height:calc(9 * var(--present-px))}
+ .labels{top:calc(33 * var(--present-px));font-size:calc(11 * var(--present-px))}
+ #slider{left:calc(-1 * var(--thumb-half));width:calc(100% + 2 * var(--thumb-half));height:calc(42 * var(--present-px))}
+ #slider::-webkit-slider-thumb{width:calc(2 * var(--thumb-half))}
+ #slider::-moz-range-thumb{width:calc(2 * var(--thumb-half))}
+ #date{font-size:calc(15 * var(--present-px))}
+ #elapsed{font-size:calc(12 * var(--present-px))}
+ #tracker{width:calc(310 * var(--present-px));top:calc(var(--edge) + 62 * var(--present-px))}
+ #drawHint{top:calc(var(--edge) + 59 * var(--present-px))}
+ #tracker :is(strong,input){font-size:calc(13 * var(--present-px))}
+ #tracker :is(.location,#coords,#radius,output),#drawHint{font-size:calc(12 * var(--present-px))}
+}

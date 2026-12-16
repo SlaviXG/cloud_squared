@@ -84,6 +84,7 @@ import versor from 'versor'
 import {countryIndex,coverageAt} from './country-coverage.js'
 import {smoothTrajectory} from './smooth.js'
 import {motionBands,motionProjector} from './motion-trails.js'
+import {surfaceSize,watchResolution} from './render-surface.js'
 import {parcelHeat} from './parcel-heat.js'
 import {countryLabels} from './country-labels.js'
 import {preparePlayback} from './playback.js'
@@ -106,10 +107,11 @@ function animate(){
 function loop(now){
  ticking=0
  if(document.hidden)return
+ const viewportChanged=applyResize()
  motion?.tick(now)
  updatePlayback(now)
  const lowDetail=now<cameraIdleAt
- if(moving!==lowDetail){
+ if(viewportChanged || moving!==lowDetail){
   moving=lowDetail
   resizeSurfaces()
   baseDirty=true
@@ -230,6 +232,7 @@ function setHistorical(enabled){
  else url.searchParams.set('synthetic','1')
  if(location.protocol!=='file:')history.replaceState(null,'',url)
  selectDirection(syntheticForward)
+ windLegend()
  resize(true)
 }
 
@@ -319,26 +322,39 @@ const pointers=new Map()
 const CAMERA_IDLE_MS=150
 let min,normal,max,center
 let motion,moving=false,cameraIdleAt=0,playbackStart=null,mapRevision=0
+let viewport,resizePending=false,recenterPending=false,presentationScale=1,surfaceRatio=1
 function resizeSurfaces(){
- const d=moving?Math.min(devicePixelRatio,1):devicePixelRatio
- const width=Math.floor(innerWidth*d), height=Math.floor(innerHeight*d)
+ const requested=moving?Math.min(viewport.dpr,1):viewport.dpr
+ const {width,height,ratio}=surfaceSize(viewport.width,viewport.height,requested,moving)
+ surfaceRatio=ratio
  for(const ctx of [b,c,o]){
-  if(ctx.canvas.width!==width || ctx.canvas.height!==height){
-   ctx.canvas.width=width
-   ctx.canvas.height=height
-  }
-  ctx.setTransform(d,0,0,d,0,0)
+  if(ctx.canvas.width!==width)ctx.canvas.width=width
+  if(ctx.canvas.height!==height)ctx.canvas.height=height
+  ctx.setTransform(ratio,0,0,ratio,0,0)
  }
  projection.precision(moving?1.5:.4)
 }
 function resize(recenter=false){
- cancelMotion()
+ resizePending=true
+ recenterPending ||= recenter
+ animate()
+}
+function applyResize(){
+ const dpr=devicePixelRatio
+ // Active playback can see the new ratio before Chrome delivers a media query event.
+ if(!resizePending && viewport?.dpr===dpr)return false
+ resizePending=false
+ const recenter=recenterPending
+ recenterPending=false
  const w=innerWidth,h=innerHeight
+ const layoutChanged=viewport?.width!==w || viewport?.height!==h
+ if(!layoutChanged && !recenter && viewport.dpr===dpr)return false
+ viewport={width:w,height:h,dpr}
+ if(!layoutChanged && !recenter)return true
+ cancelMotion()
+ cameraIdleAt=0
  if(recenter)projection.rotate(home())
  const fraction=normal && !recenter ? (projection.scale()-min)/(max-min) : null
- cameraIdleAt=0
- moving=false
- resizeSurfaces()
  const compact=w<=740 && h>510
  const height=compact?Math.max(160,h-290):h
  center=[w*.5,compact?165+height/2:h*.46]
@@ -349,8 +365,8 @@ function resize(recenter=false){
  max=normal*1.25
  const target=fraction===null?normal:min+fraction*(max-min)
  projection.translate(center).scale(Math.max(min,Math.min(max,target)))
- windLegend()
- refresh()
+ presentationScale=parseFloat(getComputedStyle(document.body).fontSize)/14
+ return true
 }
 function visible(point){
  return geoDistance(projection.invert(center),point)<Math.PI/2
@@ -374,7 +390,7 @@ function paint(now){
  const reliefStarted=perf && performance.now()
  if(relief){
   b.globalAlpha=reliefAlpha
-  relief(b,projection,versor.cartesian,historical,moving?1:Infinity)
+  relief(b,projection,versor.cartesian,historical,surfaceRatio)
   b.globalAlpha=1
  }
  perf?.record('relief',reliefStarted)
@@ -392,7 +408,7 @@ function paint(now){
  if(!moving){
   const origin=playback.origin
   const obstacles=['header','nav','footer'].map(selector=>document.querySelector(selector).getBoundingClientRect())
-  countryLabels(showWind?o:b,projection,normal,origin?[origin.lon_deg,origin.lat_deg]:null,obstacles)
+  countryLabels(showWind?o:b,projection,normal,origin?[origin.lon_deg,origin.lat_deg]:null,obstacles,presentationScale)
  }
  perf?.record('map details',detailsStarted)
  perf?.record('paint',started)
@@ -486,7 +502,8 @@ function render(now,showWind){
  const trailsStarted=perf && performance.now()
  if(time>0){
   const facing=projection.invert(center)
-  const projectMotion=moving && motionProjector(c,projection,trailPath)
+  const fastTrails=moving || (presentationScale>1 && playbackStart!==null)
+  const projectMotion=fastTrails && motionProjector(c,projection,trailPath)
   c.save()
   c.globalCompositeOperation='lighter'
   c.lineJoin=c.lineCap='round'
@@ -506,7 +523,7 @@ function render(now,showWind){
    const corridorAlpha=dense?.14:.3, tailAlpha=dense?.24:.32, tailWidth=dense?1.7:1.9
    for(let i=0;i<paths.length;i++){
     c.globalAlpha=(i===0?corridorAlpha:tailAlpha)*shown
-    c.lineWidth=i===0?1.1:tailWidth
+    c.lineWidth=(i===0?1.1:tailWidth)*presentationScale
     if(settled)c.stroke(paths[i])
     else{
      c.beginPath()
@@ -518,7 +535,7 @@ function render(now,showWind){
    for(const head of heads){
     if(geoDistance(facing,head)<Math.PI/2)projectedHeads.push(projection(head))
    }
-   const size=(dense?2.6:3)*(.45+.55*release)
+   const size=(dense?2.6:3)*(.45+.55*release)*presentationScale
    for(const [radius,alpha] of [[size*2.6,.12],[size,.95]]){
     c.beginPath()
     for(const [hx,hy] of projectedHeads){
@@ -569,15 +586,16 @@ function render(now,showWind){
   const [top,under]=activeLevel===850?[0,1]:[1,0]
   const layers=[[top,windAlpha[top]],[under,Math.min(1,windAlpha[under]*(1+windAlpha[top]))]]
   for(const [i,opacity] of layers)if(opacity>.002)
-   wind.draw(c,projection,versor.cartesian,{level:[850,700][i],date:stamp,opacity,maxDpr:moving?1:Infinity})
+   wind.draw(c,projection,versor.cartesian,{level:[850,700][i],date:stamp,opacity,maxDpr:surfaceRatio})
  }
  perf?.record('wind and streaks',windStarted)
  c.drawImage(base,0,0,innerWidth,innerHeight)
  c.restore()
  if(!historical && forward && !document.body.classList.contains('lab-open'))paintSelection?.(c)
  if(showStart){
-  c.fillStyle='white';c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.fill()
-  c.font='bold 13px system-ui';c.fillText(origin,x+10,y+(closeView()?19:4))
+  c.fillStyle='white';c.beginPath();c.arc(x,y,4*presentationScale,0,Math.PI*2);c.fill()
+  c.font='bold '+13*presentationScale+'px system-ui'
+  c.fillText(origin,x+10*presentationScale,y+(closeView()?19:4)*presentationScale)
  }
  perf?.record('draw',started)
 }
@@ -821,7 +839,8 @@ prev.onclick=()=>step(-1)
 next.onclick=()=>step(1)
 slider.oninput=()=>{stop();playhead=null;draw()}
 checks.forEach(el=>el.onchange=()=>{windLegend();draw()})
-window.onresize=()=>resize()
+window.addEventListener('resize',()=>resize())
+watchResolution(window,resize)
 selectDirection(true)
 resize(true)
 // The globe and controls fade in once the first frame is painted. The wind follows.

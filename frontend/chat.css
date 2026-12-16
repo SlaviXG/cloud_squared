@@ -74,3 +74,14 @@ button.cloud2-run:disabled,button.cloud2-chat-send:disabled{opacity:.5;cursor:de
 @keyframes cloud2-dot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 @keyframes cloud2-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
 @media(prefers-reduced-motion:reduce){.cloud2-dots i,.cloud2-thinking-text{animation:none}.cloud2-dots i{opacity:.6}.cloud2-thinking-text{color:#b3c4cf;background:none}button.cloud2-chat-toggle,button.cloud2-chat-toggle.away,.cloud2-chat,.cloud2-chat.closed{transform:none;transition:opacity .09s linear,visibility 0s}.cloud2-sparkles path{animation:none!important}}
+
+@media (min-width:1800px) and (min-height:700px){
+ .cloud2-chat{width:calc(360 * var(--present-px));font-size:calc(13 * var(--present-px))}
+ button.cloud2-chat-toggle{height:calc(36 * var(--present-px));font-size:calc(13 * var(--present-px))}
+ :is(.cloud2-chat-head small,.cloud2-chat-hint,.cloud2-explain-label,.cloud2-card dl,.cloud2-receptor,.cloud2-md code){font-size:calc(12 * var(--present-px))}
+ :is(.cloud2-chat-credit,.cloud2-badge,.cloud2-card-id){font-size:calc(10.5 * var(--present-px))}
+ button.cloud2-chat-close{width:calc(28 * var(--present-px));height:calc(28 * var(--present-px));font-size:calc(18 * var(--present-px))}
+ :is(button.cloud2-run,button.cloud2-chat-send,.cloud2-chat-form textarea){height:calc(34 * var(--present-px));font-size:calc(13 * var(--present-px))}
+ button.cloud2-chat-send{width:calc(64 * var(--present-px))}
+ .cloud2-chat-form textarea{min-height:calc(34 * var(--present-px))}
+}

@@ -1,3 +1,5 @@
+import {surfaceSize} from './render-surface.js'
+
 // Natural Earth 1:50m shaded relief. Sample in the same orthographic frame as D3.
 // The vector map stays usable if WebGL or the texture is unavailable.
 export async function terrain() {
@@ -62,9 +64,13 @@ export async function terrain() {
   const detail=gl.getUniformLocation(program,'detail')
   return (ctx,projection,cartesian,regional=false,maxDpr=Infinity)=>{
     const [x,y]=projection.translate(),r=projection.scale()
-    const d=Math.min(devicePixelRatio,regional ? 2 : 1.5,maxDpr)
-    const w=Math.round(innerWidth*d),h=Math.round(innerHeight*d)
-    if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;gl.viewport(0,0,w,h)}
+    const requested=Math.min(devicePixelRatio,regional ? 2 : 1.5,maxDpr)
+    const {width:w,height:h,ratio:d}=surfaceSize(innerWidth,innerHeight,requested)
+    if(layer.width!==w||layer.height!==h){
+      if(layer.width!==w)layer.width=w
+      if(layer.height!==h)layer.height=h
+      gl.viewport(0,0,w,h)
+    }
     const unit=(dx,dy)=>cartesian(projection.invert([x+dx*r,y+dy*r]))
     gl.uniformMatrix3fv(axes,false,[...unit(1,0),...unit(0,-1),...unit(0,0)])
     gl.uniform3f(globe,x*d,h-y*d,r*d)

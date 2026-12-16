@@ -1,3 +1,5 @@
+import {surfaceSize} from './render-surface.js'
+
 // ERA5 wind direction as thin flowing streaks over the speed layer and under the trails.
 // Display only: the solver reads the NetCDF. Same header and int8 grid as windfield.js.
 // Streaks move in screen time; the wind they follow is taken at the playback time.
@@ -98,7 +100,7 @@ export function windFlow(header, buffer) {
   const c = [0, 0, 1], ex = [1, 0, 0], ey = [0, -1, 0]
   let key = '', sizingNeeded = true
 
-  let canvas = null, layer = null, dpr = 1
+  let canvas = null, layer = null, dpr = 0
   let last = 0, staticKey = ''
 
   function frame(projection, moving) {
@@ -278,15 +280,18 @@ export function windFlow(header, buffer) {
       canvas = document.createElement('canvas')
       layer = canvas.getContext('2d')
     }
-    dpr = globalThis.devicePixelRatio || 1
-    if (moving) dpr = Math.min(dpr, 1)
-    const w = Math.round(width * dpr), h = Math.round(height * dpr)
+    const requested = globalThis.devicePixelRatio || 1
+    const {width: w, height: h, ratio} = surfaceSize(width, height, moving ? Math.min(requested, 1) : requested, moving)
     if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w
-      canvas.height = h
+      if (canvas.width !== w) canvas.width = w
+      if (canvas.height !== h) canvas.height = h
+      dpr = 0
+    }
+    if (dpr !== ratio) {
+      dpr = ratio
+      layer.setTransform(dpr, 0, 0, dpr, 0, 0)
       staticKey = ''
     }
-    layer.setTransform(dpr, 0, 0, dpr, 0, 0)
     return layer
   }
 
