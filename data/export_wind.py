@@ -20,6 +20,12 @@ def pack(dataset, stride, scale):
     ds = dataset.isel(longitude=order).assign_coords(longitude=lon[order])
     ds = ds.sortby("latitude", ascending=False)
     ds = ds.isel(latitude=slice(None, None, stride), longitude=slice(None, None, stride))
+    # A full circle of longitudes gets its first column repeated at +360 so the
+    # browser can sample across the date line without a gap.
+    step = float(ds.longitude[1] - ds.longitude[0])
+    if abs(float(ds.longitude[-1] - ds.longitude[0]) + step - 360) < 1e-6:
+        wrap = ds.isel(longitude=[0]).assign_coords(longitude=ds.longitude[:1] + 360)
+        ds = xr.concat([ds, wrap], dim="longitude")
     u = ds["u_component_of_wind"].sel(level=LEVELS).transpose("level", "time", "latitude", "longitude")
     v = ds["v_component_of_wind"].sel(level=LEVELS).transpose("level", "time", "latitude", "longitude")
     if not (np.isfinite(u.values).all() and np.isfinite(v.values).all()):

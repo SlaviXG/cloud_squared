@@ -44,9 +44,9 @@
 </footer>
 <script type="module">
 import smokeRuns from '../data/arco-smoke.results.json'
-import regionalURL from '../data/era5-easter-2024-regional.results.json?url'
-import windHeader from '../data/era5-easter-2024-regional.wind.json'
-import windURL from '../data/era5-easter-2024-regional.wind.bin?url'
+import regionalURL from '../data/era5-easter-2024-global.results.json?url'
+import windHeader from '../data/era5-easter-2024-global.wind.json'
+import windURL from '../data/era5-easter-2024-global.wind.bin.gz?url'
 import forwardLowURL from '../contracts/fixtures/850.forward.result.json?url'
 import forwardHighURL from '../contracts/fixtures/700.forward.result.json?url'
 import lowURL from '../contracts/fixtures/850.result.json?url'
@@ -79,7 +79,14 @@ import {terrain} from './terrain.js'
 import {windField,SPEED_STOPS} from './windfield.js'
 import {windFlow} from './windflow.js'
 let relief,wind,flow
-fetch(windURL).then(r=>r.arrayBuffer()).then(async buffer=>{
+// The global wind grid ships gzipped. Decompress unless the server already did.
+async function readWind(url){
+ const packed=await (await fetch(url)).arrayBuffer()
+ const bytes=new Uint8Array(packed,0,2)
+ if(bytes[0]!==0x1f || bytes[1]!==0x8b)return packed
+ return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+readWind(windURL).then(async buffer=>{
  wind=await windField(windHeader,buffer)
  flow=windFlow(windHeader,buffer)
  refresh()
@@ -114,7 +121,7 @@ let historical=!params.has('synthetic')
 // The one-hour smoke check needs a close camera and slow playback. Longer runs use the regional view.
 const closeView=()=>historical && runs[0].parameters.duration_hours<=6
 // The ERA5 wind layer follows the first visible pressure level.
-const windShown=()=>!!wind && historical && !closeView() && runs[0].dataset_id===wind.header.dataset_id
+const windShown=()=>!!wind && historical && !closeView()
 const windLevel=()=>[850,700].find((level,i)=>checks[i].checked && !checks[i].disabled) ?? 850
 function windLegend(){
  const legend=document.querySelector('#windLegend')
@@ -216,7 +223,7 @@ for(const [control,forward] of [[forwardButton,true],[backwardButton,false]]){
 const clock=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})
 function home(){
  if(closeView())return [-.3,-35.15,0]
- if(historical)return [-5,-38.5,0]
+ if(historical)return [-7,-41,0]
  if(customRuns[runs[0].direction]?.record && playback.origin){
   const {lon_deg,lat_deg}=playback.origin
   return [-lon_deg,-lat_deg,0]
@@ -240,7 +247,7 @@ function resize(recenter=false){
  const height=compact?Math.max(160,h-290):h
  center=[w*.5,compact?165+height/2:h*.46]
  min=Math.min(w*.46,compact?height*.48:h*.36)
- const scale=closeView()?Math.min(w/2.4,height/1.75):Math.min(w/21,height/31.5)
+ const scale=closeView()?Math.min(w/2.4,height/1.75):historical?Math.min(w/24,height/37):Math.min(w/21,height/31.5)
  normal=Math.max(min,scale*180/Math.PI)
  // Cap zoom near the default view: the shaded relief loses fidelity at closer scales.
  max=normal*1.25
