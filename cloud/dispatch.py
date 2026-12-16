@@ -24,6 +24,9 @@ APP_NAME, FUNCTION_NAME = "cloud-squared", "simulate"
 MAX_CONTAINERS = 8
 REMOTE_TIMEOUT_S = 130
 BUNDLED = ("synthetic-playback", "arco-smoke", "era5-easter-2024-regional", "era5-easter-2024-global")
+GLOBAL, REGIONAL = "era5-easter-2024-global", "era5-easter-2024-regional"
+# The regional crop covers the same 75 hours over 20°W–25°E and 20–55°N.
+REGIONAL_BOX = (-20.0, 25.0, 20.0, 55.0)
 
 
 class Fallback(Exception):
@@ -146,17 +149,47 @@ def run_local(specs, emit):
     return results
 
 
+def regional_twin(specs):
+    """The same specs on the regional crop, if every release point lies inside it."""
+    west, east, south, north = REGIONAL_BOX
+    if any(spec["dataset_id"] != GLOBAL for spec in specs):
+        return None
+    inside = all(
+        west <= p["lon_deg"] <= east and south <= p["lat_deg"] <= north
+        for spec in specs for p in spec["initial_particles"]
+    )
+    return [dict(spec, dataset_id=REGIONAL) for spec in specs] if inside else None
+
+
+def replayable(results):
+    if not any(path["points"] for result in results for path in result["trajectories"]):
+        raise ValueError("No valid trajectories to replay.")
+    return results
+
+
 def dispatch(specs, emit=stderr_emit, function=None, datasets=None):
-    """Return {"backend", "results"[, "fallback_reason"]}; raise on invalid input."""
+    """Try Modal, then the regional crop on Modal, then the local solver.
+
+    Return {"backend", "results"[, "fallback_reason", "dataset_id"]}; raise on invalid input.
+    A regional retry keeps the regional dataset_id in its results, so provenance stays true.
+    """
     validate(specs)
     try:
-        results = run_modal(specs, emit, function=function, datasets=datasets)
-        if not any(path["points"] for result in results for path in result["trajectories"]):
-            raise ValueError("No valid trajectories to replay.")
-        return {"backend": "modal", "results": results}
-    except Fallback as reason:
-        emit({"event": "fallback", "reason": str(reason)})
-        return {"backend": "local", "fallback_reason": str(reason), "results": run_local(specs, emit)}
+        return {"backend": "modal", "results": replayable(run_modal(specs, emit, function=function, datasets=datasets))}
+    except Fallback as first:
+        reason = str(first)
+    twin = regional_twin(specs)
+    if twin:
+        emit({"event": "fallback", "reason": f"{reason}; retrying on the regional crop"})
+        try:
+            results = replayable(run_modal(twin, emit, function=function, datasets=datasets))
+            note = f"Global run unavailable ({reason}); ran the regional crop on Modal."
+            emit({"event": "dataset", "dataset_id": REGIONAL, "note": note})
+            return {"backend": "modal", "dataset_id": REGIONAL, "fallback_reason": note, "results": results}
+        except Fallback as second:
+            reason = f"{reason}; regional crop: {second}"
+    emit({"event": "fallback", "reason": reason})
+    return {"backend": "local", "fallback_reason": reason, "results": run_local(specs, emit)}
 
 
 def main():

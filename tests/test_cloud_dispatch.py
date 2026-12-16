@@ -85,3 +85,51 @@ def test_invalid_batch_is_rejected_before_dispatch():
     with pytest.raises(ValueError):
         dispatch.dispatch(bad, lambda e: None, function=fake, datasets=("era5-easter-2024-regional",))
     assert fake.spawned == []
+
+
+class GlobalFails(FakeFunction):
+    """Fails global specs, as if the global container ran out of time; serves the regional crop."""
+
+    def spawn(self, spec):
+        self.spawned.append((spec["experiment_id"], spec["dataset_id"]))
+        return Call(spec, spec["dataset_id"] == dispatch.GLOBAL)
+
+
+def global_specs(lon=0.0):
+    out = specs()
+    for spec in out:
+        spec["dataset_id"] = dispatch.GLOBAL
+        spec["initial_particles"] = [dict(p, lon_deg=lon) for p in spec["initial_particles"]]
+    return out
+
+
+BOTH = (dispatch.REGIONAL, dispatch.GLOBAL)
+
+
+def test_global_failure_retries_on_the_regional_crop_and_says_so():
+    events, fake = [], GlobalFails()
+    out = dispatch.dispatch(global_specs(), events.append, function=fake, datasets=BOTH)
+    assert out["backend"] == "modal" and out["dataset_id"] == dispatch.REGIONAL
+    assert "regional crop" in out["fallback_reason"]
+    assert [d for _, d in fake.spawned] == [dispatch.GLOBAL] * 2 + [dispatch.REGIONAL] * 2
+    assert {"event": "dataset", "dataset_id": dispatch.REGIONAL, "note": out["fallback_reason"]} in events
+
+
+def test_release_outside_the_crop_goes_straight_to_local(monkeypatch):
+    monkeypatch.setattr(dispatch, "run_local", lambda specs, emit: ["local"])
+    fake = GlobalFails()
+    out = dispatch.dispatch(global_specs(lon=60.0), [].append, function=fake, datasets=BOTH)
+    assert out == {"backend": "local", "fallback_reason": out["fallback_reason"], "results": ["local"]}
+    assert all(d == dispatch.GLOBAL for _, d in fake.spawned)
+
+
+def test_regional_failure_too_falls_back_locally_with_both_reasons(monkeypatch):
+    monkeypatch.setattr(dispatch, "run_local", lambda specs, emit: ["local"])
+    out = dispatch.dispatch(global_specs(), [].append, function=FakeFunction(fail=True), datasets=BOTH)
+    assert out["backend"] == "local"
+    assert "regional crop:" in out["fallback_reason"]
+
+
+def test_global_on_modal_runs_directly():
+    out = dispatch.dispatch(global_specs(), [].append, function=FakeFunction(), datasets=BOTH)
+    assert out["backend"] == "modal" and "dataset_id" not in out

@@ -30,6 +30,10 @@ export function applyProgress(progress, event) {
       for (const key of ['started_at', 'finished_at', 'compute_s', 'container_s', 'error']) delete entry[key]
       entry.status = 'queued'
     }
+  } else if (event.event === 'dataset') {
+    // Modal ran a smaller stand-in dataset, e.g. the regional crop for a global request.
+    progress.dataset_id = String(event.dataset_id)
+    if (event.note) progress.note = String(event.note)
   } else if (event.event === 'experiment') {
     const entry = progress.experiments.find(item => item.experiment_id === event.experiment_id)
     if (!entry || !['queued', 'running', 'complete', 'failed'].includes(event.status)) return progress

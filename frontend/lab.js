@@ -64,7 +64,7 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay,
     const backend=record.progress?.backend==='modal'?'Modal':'Local'
     return {key:record.id,record,
       main:(synthetic?'Synthetic · ':'')+(spec.direction==='backward'?'Backward':'Forward')+' · '+utcShort(spec.release_time_utc??spec.arrival_time_utc),
-      sub:levels+' hPa'+(parcels?' · '+parcels+' parcels':'')+' · '+spec.duration_hours+' h',badge:backend}
+      sub:levels+' hPa'+(parcels?' · '+parcels+' parcels':'')+' · '+spec.duration_hours+' h'+(record.progress?.dataset_id==='era5-easter-2024-regional'&&spec.dataset_id!=='era5-easter-2024-regional'?' · regional crop':''),badge:backend}
   }
   function renderPicks(){
     const entries=[{key:'default',main:'Sahara dust · Easter 2024',sub:defaultInfo,badge:'ERA5'},

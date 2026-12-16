@@ -13,12 +13,14 @@ async function request(path='', submission){
   return data
 }
 
+// A global request may come back from the regional crop of the same hours (cloud fallback).
+const sameWinds=(asked,ran)=>asked===ran || (asked==='era5-easter-2024-global' && ran==='era5-easter-2024-regional')
 export function matchResults(specs,results){
   if(!specs.length || specs.length!==results.length)throw Error('Incomplete set of results.')
   const ordered=specs.map(spec=>{
     const run=results.find(result=>result.experiment_id===spec.experiment_id)
     if(!run || run.direction!==spec.direction || run.pressure_hpa!==spec.pressure_hpa ||
-      run.dataset_id!==spec.dataset_id || ![850,700].includes(run.pressure_hpa)){
+      !sameWinds(spec.dataset_id,run.dataset_id) || ![850,700].includes(run.pressure_hpa)){
       throw Error('Saved result does not match the experiment.')
     }
     const dataKind=spec.dataset_id==='synthetic-playback'?'synthetic':'historical'

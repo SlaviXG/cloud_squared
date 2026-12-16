@@ -19,11 +19,10 @@ import modal
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = "era5-easter-2024-regional"
 
-# Datasets baked into the image. Start small: only the 31 MB regional file.
-# To add the global dataset later (1.26 GB upload, ~631 MB per level in memory),
-# uncomment the next line and redeploy:
-MODAL_DATASETS = ("era5-easter-2024-regional",)
-# MODAL_DATASETS = ("era5-easter-2024-regional", "era5-easter-2024-global")
+# Datasets baked into the image: the 31 MB regional crop and the 1.26 GB global
+# file (~631 MB per level in memory). The dispatcher retries on the regional crop
+# when a global run fails and the release points fit inside it.
+MODAL_DATASETS = ("era5-easter-2024-regional", "era5-easter-2024-global")
 
 image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
     "numpy>=1.26", "jsonschema[format-nongpl]>=4.20", "xarray>=2024.1", "scipy>=1.12"
@@ -37,7 +36,7 @@ app = modal.App("cloud-squared", image=image)
 
 # Guardrails from the brief: CPU only, short timeout, no retries, bounded fan-out, scale to zero.
 @app.function(
-    cpu=1.0, memory=3072, timeout=120, retries=0, max_containers=8, min_containers=0, scaledown_window=10
+    cpu=1.0, memory=4096, timeout=120, retries=0, max_containers=8, min_containers=0, scaledown_window=10
 )
 def simulate(spec: dict) -> dict:
     from physics import load_winds, run_experiments

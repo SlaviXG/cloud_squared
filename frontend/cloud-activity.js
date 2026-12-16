@@ -21,7 +21,8 @@ export function backendLabel(progress){
   const fallback=backend==='local'&&Boolean(progress?.fallback_reason)
   const name=backend==='modal'?'Modal':fallback?'Local fallback':'Local'
   const detail=workers&&!fallback?`${workers} worker${workers===1?'':'s'}`:''
-  return {backend,name,detail,fallback,reason:fallback?String(progress.fallback_reason):''}
+  const crop=backend==='modal'&&progress?.dataset_id==='era5-easter-2024-regional'&&progress?.note
+  return {backend,name,detail:crop?(detail?detail+' · ':'')+'regional crop':detail,fallback,reason:fallback?String(progress.fallback_reason):crop?String(progress.note):''}
 }
 
 // When a record finished: its progress stamp, else the first time this view saw it finished.
@@ -210,7 +211,7 @@ export function mountCloudActivity({fetchImpl,now=()=>Date.now(),container,indic
     if(el.dataset.icon!==view.backend){el.dataset.icon=view.backend;$('.ca-head .ca-icon').innerHTML=(view.backend==='modal'?CLOUD:CHIP)+'<i class="ca-orbit"></i>'}
     $('.ca-name').textContent=view.name
     $('.ca-detail').textContent=view.detail
-    $('.ca-head').title=view.fallback?'Modal unavailable: '+view.reason:view.backend==='modal'?'Running on Modal':'Running on this machine'
+    $('.ca-head').title=view.fallback?'Modal unavailable: '+view.reason:view.backend==='modal'?(view.reason||'Running on Modal'):'Running on this machine'
     $('.ca-count').textContent=view.phase==='running'?`${view.complete}/${view.total}`:view.phase==='complete'?view.elapsedText:'failed'
     $('.ca-bar i').style.transform=`scaleX(${view.phase==='running'?Math.max(.04,view.progress):1})`
     const keep=new Set(view.rows.map(r=>r.key))

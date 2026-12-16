@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {Readable} from 'node:stream'
 import {test} from 'node:test'
 import {setTimeout as delay} from 'node:timers/promises'
-import {experimentRoutes} from '../frontend/experiment-routes.js'
+import {applyProgress, experimentRoutes} from '../frontend/experiment-routes.js'
 
 const fixture = name => JSON.parse(readFileSync(
   new URL('../contracts/fixtures/850.forward.' + name + '.json', import.meta.url)))
@@ -194,4 +194,11 @@ test('saved runs can be deleted locally, but not while running or cross-origin',
   assert.equal((await request(routes, '/' + plan.id)).status, 404)
   assert.deepEqual((await request(routes, '')).body, [])
   assert.equal((await request(routes, '/' + plan.id, null, {}, 'DELETE')).status, 404)
+})
+
+test('a regional stand-in run is recorded on the progress', () => {
+  const progress = {backend:'modal', workers:2, experiments:[]}
+  applyProgress(progress, {event:'dataset', dataset_id:'era5-easter-2024-regional', note:'ran the regional crop'})
+  assert.equal(progress.dataset_id, 'era5-easter-2024-regional')
+  assert.equal(progress.note, 'ran the regional crop')
 })
