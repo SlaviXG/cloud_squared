@@ -1,6 +1,8 @@
 """Wind adapters and local execution. No network or cloud dependency."""
 
 import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -103,16 +105,45 @@ def load_winds(dataset_id, pressure_hpa, *, directory="data"):
         )
 
 
-def run_experiments(experiments, *, loader=load_winds):
-    """Yield results in request order, sharing one field per dataset and level."""
+def run_experiments(experiments, *, loader=load_winds, workers=1):
+    """Yield results in request order, with up to eight local simulations in flight.
+
+    One worker runs lazily on the caller's thread. With more workers, keep
+    the input specs immutable until their results arrive.
+    """
+    if type(workers) is not int or not 1 <= workers <= 8:
+        raise ValueError("workers must be an integer from 1 to 8")
+
     fields = {}
-    for spec in experiments:
+
+    def prepare(spec):
+        # Keep NetCDF access and cache updates on the caller's thread.
         key = (spec["dataset_id"], spec["pressure_hpa"])
         started = time.perf_counter()
         cached = key in fields
         if not cached:
             fields[key] = loader(*key)
         load_s = time.perf_counter() - started
-        result = simulate(spec, fields[key])
+        return spec, fields[key], load_s, cached
+
+    def run(spec, winds, load_s, cached):
+        result = simulate(spec, winds)
         result["timing"].update(load_s=load_s, cache_hit=cached)
-        yield result
+        return result
+
+    if workers == 1:
+        for spec in experiments:
+            yield run(*prepare(spec))
+        return
+
+    pending = deque()
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        for spec in experiments:
+            pending.append(pool.submit(run, *prepare(spec)))
+            if len(pending) == workers:
+                yield pending.popleft().result()
+        while pending:
+            yield pending.popleft().result()
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
