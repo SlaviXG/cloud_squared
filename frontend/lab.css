@@ -69,11 +69,13 @@ details[open] summary{padding-bottom:12px}
 .pick-row{position:relative;display:grid;transition:grid-template-rows .22s ease,opacity .22s ease,transform .22s ease;grid-template-rows:1fr}
 .pick-row.leaving{opacity:0;transform:translateX(8px);grid-template-rows:0fr;pointer-events:none}
 .pick-row>.pick{min-height:0;overflow:hidden}
-.pick-delete{position:absolute;right:6px;bottom:6px;width:auto;height:22px;padding:0 6px;border-radius:11px;display:flex;align-items:center;gap:4px;background:transparent;border:0;color:#9fb6c4;opacity:0;transition:opacity .15s,background-color .15s,color .15s;font-size:11px}
+.pick-delete{position:absolute;right:8px;top:8px;width:auto;height:20px;min-width:20px;padding:0 5px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:4px;background:#10202b;border:0;color:#9fb6c4;opacity:0;pointer-events:none;transition:opacity .15s,background-color .15s,color .15s;font-size:11px;font-weight:560}
 .pick-delete svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .pick-delete span{display:none}
-.pick-row:hover .pick-delete,.pick-delete:focus-visible,.pick-delete.confirm{opacity:1}
+.pick-row:hover .pick-delete,.pick-delete:focus-visible,.pick-delete.confirm{opacity:1;pointer-events:auto}
+.pick-row:has(.pick-delete) .badge{transition:opacity .15s}
+.pick-row:hover:has(.pick-delete) .badge,.pick-row:has(.pick-delete:focus-visible) .badge,.pick-row:has(.pick-delete.confirm) .badge{opacity:0}
 .pick-delete:hover{background:#ffffff14;color:#e6f2f8}
-.pick-delete.confirm{background:#ff7a7a24;color:#ffb3b3}
+.pick-delete.confirm{background:#3a1d24;color:#ffb3b3}
 .pick-delete.confirm span{display:inline}
 @media (prefers-reduced-motion:reduce){.pick-row{transition:opacity .1s}}

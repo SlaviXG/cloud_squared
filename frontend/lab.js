@@ -75,7 +75,7 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay,
     el('#picks').innerHTML=entries.map(e=>`<div class="pick-row"><button class="pick" data-key="${esc(e.key)}" aria-pressed="${e.key===activeKey}">
       <span class="pick-main">${esc(e.main)}</span><span class="badge" data-badge="${esc(e.badge)}">${esc(e.badge)}</span>
       <span class="pick-sub">${esc(e.sub)}</span></button>${e.key==='default'?'':
-      `<button class="pick-delete" aria-label="Delete this run" title="Delete run"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg><span>Delete?</span></button>`}</div>`).join('')
+      `<button class="pick-delete" aria-label="Delete this run" ><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg><span>Delete?</span></button>`}</div>`).join('')
     el('#picks').querySelectorAll('.pick').forEach((button,i)=>button.onclick=()=>choose(entries[i],button))
     el('#picks').querySelectorAll('.pick-delete').forEach(button=>{
       const entry=entries.find(e=>e.key===button.previousElementSibling.dataset.key)
