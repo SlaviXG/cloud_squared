@@ -1,8 +1,32 @@
 import {defineConfig} from 'vite'
 import {execFile} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
+import {join} from 'node:path'
+import {experimentRoutes} from './experiment-routes.js'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
+
+function runExperimentBatch(specs) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(join(root, '.venv/bin/python'), ['-m', 'physics.experiments'],
+      {cwd: root, timeout: 30000, maxBuffer: 48 * 1024 * 1024}, (error, stdout) => {
+        if (error) {
+          reject(new Error(error.killed ? 'The local run exceeded the time limit.' :
+            'The local solver failed. Check the project Python environment.'))
+          return
+        }
+        try {
+          const result = JSON.parse(stdout)
+          if (!Array.isArray(result)) throw new Error(result.error || 'Invalid solver result.')
+          resolve(result)
+        } catch (parseError) {
+          reject(parseError)
+        }
+      })
+    child.stdin.on('error', () => {})
+    child.stdin.end(JSON.stringify(specs))
+  })
+}
 
 function previewLinks(server){
   server.middlewares.use((req,res,next)=>{
@@ -22,6 +46,10 @@ export default defineConfig({
   },{
     name:'cloud2-local-track',
     configureServer(server){
+      server.middlewares.use(experimentRoutes({
+        directory: join(root, '.cloud2-runs'),
+        run: runExperimentBatch
+      }))
       let busy=false
       server.middlewares.use('/api/track',async (req,res)=>{
         res.setHeader('Content-Type','application/json')
