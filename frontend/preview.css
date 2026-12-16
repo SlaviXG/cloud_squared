@@ -114,3 +114,6 @@ body.era5 #tracker,body.backwards .study,body.backwards #tracker,body.lab-open #
 @media(max-width:380px){.brand span{font-size:10px;margin-left:6px;padding-left:6px}h1{font-size:21px}}
 @media(max-width:330px){.brand span{display:none}}
 body.era5 .ticks{background:linear-gradient(90deg,#ecf7ff78 1px,transparent 1px) 0 0/calc(100% / 6) 100%}
+#windLegend{margin-top:14px;width:200px;font-size:11px;color:#d8ecf6;display:grid;gap:5px}
+#windLegend .bar{height:6px;border-radius:3px}
+#windLegend .scale{display:flex;justify-content:space-between;opacity:.7;font-variant-numeric:tabular-nums}

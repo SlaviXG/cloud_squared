@@ -1,0 +1,513 @@
+{
+  "experiment_id": "era5-easter-2024-850",
+  "dataset_id": "era5-easter-2024-regional",
+  "pressure_hpa": 850,
+  "direction": "forward",
+  "release_time_utc": "2024-03-27T14:00:00Z",
+  "duration_hours": 75,
+  "step_minutes": 20,
+  "integrator": "rk2",
+  "seed": 0,
+  "initial_particles": [
+    {
+      "id": "p0",
+      "lon_deg": -3.0,
+      "lat_deg": 27.0
+    },
+    {
+      "id": "p1",
+      "lon_deg": -2.333,
+      "lat_deg": 27.0
+    },
+    {
+      "id": "p2",
+      "lon_deg": -1.667,
+      "lat_deg": 27.0
+    },
+    {
+      "id": "p3",
+      "lon_deg": -1.0,
+      "lat_deg": 27.0
+    },
+    {
+      "id": "p4",
+      "lon_deg": -0.333,
+      "lat_deg": 27.0
+    },
+    {
+      "id": "p5",
+      "lon_deg": 0.333,
+      "lat_deg": 27.0
+    },
+    {
+      "id": "p6",
+      "lon_deg": 1.0,
+      "lat_deg": 27.0
+    },
+    {
+      "id": "p7",
+      "lon_deg": 1.667,
+      "lat_deg": 27.0
+    },
+    {
+      "id": "p8",
+      "lon_deg": 2.333,
+      "lat_deg": 27.0
+    },
+    {
+      "id": "p9",
+      "lon_deg": 3.0,
+      "lat_deg": 27.0
+    },
+    {
+      "id": "p10",
+      "lon_deg": -3.0,
+      "lat_deg": 27.667
+    },
+    {
+      "id": "p11",
+      "lon_deg": -2.333,
+      "lat_deg": 27.667
+    },
+    {
+      "id": "p12",
+      "lon_deg": -1.667,
+      "lat_deg": 27.667
+    },
+    {
+      "id": "p13",
+      "lon_deg": -1.0,
+      "lat_deg": 27.667
+    },
+    {
+      "id": "p14",
+      "lon_deg": -0.333,
+      "lat_deg": 27.667
+    },
+    {
+      "id": "p15",
+      "lon_deg": 0.333,
+      "lat_deg": 27.667
+    },
+    {
+      "id": "p16",
+      "lon_deg": 1.0,
+      "lat_deg": 27.667
+    },
+    {
+      "id": "p17",
+      "lon_deg": 1.667,
+      "lat_deg": 27.667
+    },
+    {
+      "id": "p18",
+      "lon_deg": 2.333,
+      "lat_deg": 27.667
+    },
+    {
+      "id": "p19",
+      "lon_deg": 3.0,
+      "lat_deg": 27.667
+    },
+    {
+      "id": "p20",
+      "lon_deg": -3.0,
+      "lat_deg": 28.333
+    },
+    {
+      "id": "p21",
+      "lon_deg": -2.333,
+      "lat_deg": 28.333
+    },
+    {
+      "id": "p22",
+      "lon_deg": -1.667,
+      "lat_deg": 28.333
+    },
+    {
+      "id": "p23",
+      "lon_deg": -1.0,
+      "lat_deg": 28.333
+    },
+    {
+      "id": "p24",
+      "lon_deg": -0.333,
+      "lat_deg": 28.333
+    },
+    {
+      "id": "p25",
+      "lon_deg": 0.333,
+      "lat_deg": 28.333
+    },
+    {
+      "id": "p26",
+      "lon_deg": 1.0,
+      "lat_deg": 28.333
+    },
+    {
+      "id": "p27",
+      "lon_deg": 1.667,
+      "lat_deg": 28.333
+    },
+    {
+      "id": "p28",
+      "lon_deg": 2.333,
+      "lat_deg": 28.333
+    },
+    {
+      "id": "p29",
+      "lon_deg": 3.0,
+      "lat_deg": 28.333
+    },
+    {
+      "id": "p30",
+      "lon_deg": -3.0,
+      "lat_deg": 29.0
+    },
+    {
+      "id": "p31",
+      "lon_deg": -2.333,
+      "lat_deg": 29.0
+    },
+    {
+      "id": "p32",
+      "lon_deg": -1.667,
+      "lat_deg": 29.0
+    },
+    {
+      "id": "p33",
+      "lon_deg": -1.0,
+      "lat_deg": 29.0
+    },
+    {
+      "id": "p34",
+      "lon_deg": -0.333,
+      "lat_deg": 29.0
+    },
+    {
+      "id": "p35",
+      "lon_deg": 0.333,
+      "lat_deg": 29.0
+    },
+    {
+      "id": "p36",
+      "lon_deg": 1.0,
+      "lat_deg": 29.0
+    },
+    {
+      "id": "p37",
+      "lon_deg": 1.667,
+      "lat_deg": 29.0
+    },
+    {
+      "id": "p38",
+      "lon_deg": 2.333,
+      "lat_deg": 29.0
+    },
+    {
+      "id": "p39",
+      "lon_deg": 3.0,
+      "lat_deg": 29.0
+    },
+    {
+      "id": "p40",
+      "lon_deg": -3.0,
+      "lat_deg": 29.667
+    },
+    {
+      "id": "p41",
+      "lon_deg": -2.333,
+      "lat_deg": 29.667
+    },
+    {
+      "id": "p42",
+      "lon_deg": -1.667,
+      "lat_deg": 29.667
+    },
+    {
+      "id": "p43",
+      "lon_deg": -1.0,
+      "lat_deg": 29.667
+    },
+    {
+      "id": "p44",
+      "lon_deg": -0.333,
+      "lat_deg": 29.667
+    },
+    {
+      "id": "p45",
+      "lon_deg": 0.333,
+      "lat_deg": 29.667
+    },
+    {
+      "id": "p46",
+      "lon_deg": 1.0,
+      "lat_deg": 29.667
+    },
+    {
+      "id": "p47",
+      "lon_deg": 1.667,
+      "lat_deg": 29.667
+    },
+    {
+      "id": "p48",
+      "lon_deg": 2.333,
+      "lat_deg": 29.667
+    },
+    {
+      "id": "p49",
+      "lon_deg": 3.0,
+      "lat_deg": 29.667
+    },
+    {
+      "id": "p50",
+      "lon_deg": -3.0,
+      "lat_deg": 30.333
+    },
+    {
+      "id": "p51",
+      "lon_deg": -2.333,
+      "lat_deg": 30.333
+    },
+    {
+      "id": "p52",
+      "lon_deg": -1.667,
+      "lat_deg": 30.333
+    },
+    {
+      "id": "p53",
+      "lon_deg": -1.0,
+      "lat_deg": 30.333
+    },
+    {
+      "id": "p54",
+      "lon_deg": -0.333,
+      "lat_deg": 30.333
+    },
+    {
+      "id": "p55",
+      "lon_deg": 0.333,
+      "lat_deg": 30.333
+    },
+    {
+      "id": "p56",
+      "lon_deg": 1.0,
+      "lat_deg": 30.333
+    },
+    {
+      "id": "p57",
+      "lon_deg": 1.667,
+      "lat_deg": 30.333
+    },
+    {
+      "id": "p58",
+      "lon_deg": 2.333,
+      "lat_deg": 30.333
+    },
+    {
+      "id": "p59",
+      "lon_deg": 3.0,
+      "lat_deg": 30.333
+    },
+    {
+      "id": "p60",
+      "lon_deg": -3.0,
+      "lat_deg": 31.0
+    },
+    {
+      "id": "p61",
+      "lon_deg": -2.333,
+      "lat_deg": 31.0
+    },
+    {
+      "id": "p62",
+      "lon_deg": -1.667,
+      "lat_deg": 31.0
+    },
+    {
+      "id": "p63",
+      "lon_deg": -1.0,
+      "lat_deg": 31.0
+    },
+    {
+      "id": "p64",
+      "lon_deg": -0.333,
+      "lat_deg": 31.0
+    },
+    {
+      "id": "p65",
+      "lon_deg": 0.333,
+      "lat_deg": 31.0
+    },
+    {
+      "id": "p66",
+      "lon_deg": 1.0,
+      "lat_deg": 31.0
+    },
+    {
+      "id": "p67",
+      "lon_deg": 1.667,
+      "lat_deg": 31.0
+    },
+    {
+      "id": "p68",
+      "lon_deg": 2.333,
+      "lat_deg": 31.0
+    },
+    {
+      "id": "p69",
+      "lon_deg": 3.0,
+      "lat_deg": 31.0
+    },
+    {
+      "id": "p70",
+      "lon_deg": -3.0,
+      "lat_deg": 31.667
+    },
+    {
+      "id": "p71",
+      "lon_deg": -2.333,
+      "lat_deg": 31.667
+    },
+    {
+      "id": "p72",
+      "lon_deg": -1.667,
+      "lat_deg": 31.667
+    },
+    {
+      "id": "p73",
+      "lon_deg": -1.0,
+      "lat_deg": 31.667
+    },
+    {
+      "id": "p74",
+      "lon_deg": -0.333,
+      "lat_deg": 31.667
+    },
+    {
+      "id": "p75",
+      "lon_deg": 0.333,
+      "lat_deg": 31.667
+    },
+    {
+      "id": "p76",
+      "lon_deg": 1.0,
+      "lat_deg": 31.667
+    },
+    {
+      "id": "p77",
+      "lon_deg": 1.667,
+      "lat_deg": 31.667
+    },
+    {
+      "id": "p78",
+      "lon_deg": 2.333,
+      "lat_deg": 31.667
+    },
+    {
+      "id": "p79",
+      "lon_deg": 3.0,
+      "lat_deg": 31.667
+    },
+    {
+      "id": "p80",
+      "lon_deg": -3.0,
+      "lat_deg": 32.333
+    },
+    {
+      "id": "p81",
+      "lon_deg": -2.333,
+      "lat_deg": 32.333
+    },
+    {
+      "id": "p82",
+      "lon_deg": -1.667,
+      "lat_deg": 32.333
+    },
+    {
+      "id": "p83",
+      "lon_deg": -1.0,
+      "lat_deg": 32.333
+    },
+    {
+      "id": "p84",
+      "lon_deg": -0.333,
+      "lat_deg": 32.333
+    },
+    {
+      "id": "p85",
+      "lon_deg": 0.333,
+      "lat_deg": 32.333
+    },
+    {
+      "id": "p86",
+      "lon_deg": 1.0,
+      "lat_deg": 32.333
+    },
+    {
+      "id": "p87",
+      "lon_deg": 1.667,
+      "lat_deg": 32.333
+    },
+    {
+      "id": "p88",
+      "lon_deg": 2.333,
+      "lat_deg": 32.333
+    },
+    {
+      "id": "p89",
+      "lon_deg": 3.0,
+      "lat_deg": 32.333
+    },
+    {
+      "id": "p90",
+      "lon_deg": -3.0,
+      "lat_deg": 33.0
+    },
+    {
+      "id": "p91",
+      "lon_deg": -2.333,
+      "lat_deg": 33.0
+    },
+    {
+      "id": "p92",
+      "lon_deg": -1.667,
+      "lat_deg": 33.0
+    },
+    {
+      "id": "p93",
+      "lon_deg": -1.0,
+      "lat_deg": 33.0
+    },
+    {
+      "id": "p94",
+      "lon_deg": -0.333,
+      "lat_deg": 33.0
+    },
+    {
+      "id": "p95",
+      "lon_deg": 0.333,
+      "lat_deg": 33.0
+    },
+    {
+      "id": "p96",
+      "lon_deg": 1.0,
+      "lat_deg": 33.0
+    },
+    {
+      "id": "p97",
+      "lon_deg": 1.667,
+      "lat_deg": 33.0
+    },
+    {
+      "id": "p98",
+      "lon_deg": 2.333,
+      "lat_deg": 33.0
+    },
+    {
+      "id": "p99",
+      "lon_deg": 3.0,
+      "lat_deg": 33.0
+    }
+  ]
+}

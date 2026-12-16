@@ -18,17 +18,21 @@ def run_batch(specs):
     samples = 0
     for spec in specs:
         validator.validate(spec)
-        if spec["dataset_id"] not in ("synthetic-playback", "arco-smoke"):
+        if spec["dataset_id"] not in (
+            "synthetic-playback",
+            "arco-smoke",
+            "era5-easter-2024-regional",
+        ):
             raise ValueError("Choose a bundled wind dataset.")
         if (
             spec["pressure_hpa"] not in (850, 700)
             or not 1 <= spec["step_minutes"] <= 60
-            or spec["duration_hours"] > 48
+            or spec["duration_hours"] > 75
             or len(spec["initial_particles"]) > 225
         ):
             raise ValueError(
                 "Local runs support 850 and 700 hPa, 1–60 minute steps, "
-                "48 hours and up to 225 parcels per level."
+                "75 hours and up to 225 parcels per level."
             )
         steps = math.ceil(60 * spec["duration_hours"] / spec["step_minutes"])
         samples += (steps + 1) * len(spec["initial_particles"])

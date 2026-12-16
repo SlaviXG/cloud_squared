@@ -12,6 +12,7 @@
   <label style="color:#ffb35e"><input type="checkbox" checked><span>850 hPa</span><small>≈ 1.5 km</small></label>
   <label style="color:#5de3ee"><input type="checkbox" checked><span>700 hPa</span><small>≈ 3 km</small></label>
  </div>
+ <div id="windLegend" hidden><span class="title"></span><div class="bar"></div><div class="scale"><span>0</span><span class="max"></span></div></div>
 </header>
 <div id="liveControls" hidden>
  <div class="directions" role="group" aria-label="Trajectory direction">
@@ -41,7 +42,10 @@
  <div class="readout"><time id="date"></time><span id="elapsed"></span></div>
 </footer>
 <script type="module">
-import sampleRuns from '../data/arco-smoke.results.json'
+import smokeRuns from '../data/arco-smoke.results.json'
+import regionalURL from '../data/era5-easter-2024-regional.results.json?url'
+import windHeader from '../data/era5-easter-2024-regional.wind.json'
+import windURL from '../data/era5-easter-2024-regional.wind.bin?url'
 import forwardLowURL from '../contracts/fixtures/850.forward.result.json?url'
 import forwardHighURL from '../contracts/fixtures/700.forward.result.json?url'
 import lowURL from '../contracts/fixtures/850.result.json?url'
@@ -52,11 +56,15 @@ async function readJSON(url){
  return response.json()
 }
 const params=new URLSearchParams(location.search)
-const [countries,forwardLow,forwardHigh,low,high]=await Promise.all(
- ['/countries.geojson',forwardLowURL,forwardHighURL,lowURL,highURL].map(readJSON)
+const [countries,forwardLow,forwardHigh,low,high,regionalRuns]=await Promise.all(
+ ['/countries.geojson',forwardLowURL,forwardHighURL,lowURL,highURL,regionalURL].map(readJSON)
 )
+// ?era5=smoke keeps the one-hour data check. Otherwise ERA5 shows the 48-hour Easter run.
+const sampleRuns=params.get('era5')==='smoke'?smokeRuns:regionalRuns
 const canvas=document.querySelector('canvas'), c=canvas.getContext('2d'), button=document.querySelector('#play'), slider=document.querySelector('#slider'), checks=document.querySelectorAll('label input')
 const base=document.createElement('canvas'), b=base.getContext('2d')
+// Borders and labels sit above the wind layer when it is shown.
+const over=document.createElement('canvas'), o=over.getContext('2d')
 import {geoOrthographic, geoPath, geoDistance, geoGraticule10} from 'd3-geo'
 import versor from 'versor'
 
@@ -67,7 +75,9 @@ import {countryLabels} from './country-labels.js'
 import {preparePlayback} from './playback.js'
 import {mountLab} from './lab.js'
 import {terrain} from './terrain.js'
-let relief
+import {windField,SPEED_STOPS} from './windfield.js'
+let relief,wind
+fetch(windURL).then(r=>r.arrayBuffer()).then(buffer=>windField(windHeader,buffer)).then(field=>{wind=field;refresh()}).catch(console.warn)
 terrain().then(render=>{relief=render;refresh()}).catch(console.warn)
 const timeline=document.querySelector('.timeline')
 const prev=document.querySelector('#prev'), next=document.querySelector('#next')
@@ -91,6 +101,21 @@ function drawHeat(n){
 let paintSelection
 const customRuns={}
 let historical=params.has('era5')
+// The one-hour smoke check needs a close camera and slow playback. Longer runs use the regional view.
+const closeView=()=>historical && runs[0].parameters.duration_hours<=6
+// The ERA5 wind layer follows the first visible pressure level.
+const windShown=()=>!!wind && historical && !closeView() && runs[0].dataset_id===wind.header.dataset_id
+const windLevel=()=>[850,700].find((level,i)=>checks[i].checked && !checks[i].disabled) ?? 850
+function windLegend(){
+ const legend=document.querySelector('#windLegend')
+ legend.hidden=!windShown()
+ if(legend.hidden)return
+ const top=SPEED_STOPS.at(-1)[0]
+ legend.querySelector('.bar').style.background='linear-gradient(90deg,'+SPEED_STOPS.map(([speed,[r,g,b],a])=>
+  'rgba('+r+','+g+','+b+','+Math.max(.15,a/.88)+') '+(speed/top*100)+'%').join(',')+')'
+ legend.querySelector('.title').textContent='ERA5 wind speed · '+windLevel()+' hPa'
+ legend.querySelector('.max').textContent=top+'+ m/s'
+}
 let syntheticForward=true
 let syntheticLayers=[true,true]
 const syncLab=mountLab('forward',params.has('lab'),draw,toggleSample,openLocalRun)
@@ -103,7 +128,7 @@ function setHistorical(enabled){
  historical=enabled
  checks.forEach((check,i)=>{check.checked=historical || syntheticLayers[i]})
  const url=new URL(location.href)
- if(historical)url.searchParams.set('era5','1')
+ if(historical)url.searchParams.set('era5',params.get('era5')==='smoke'?'smoke':'1')
  else url.searchParams.delete('era5')
  if(location.protocol!=='file:')history.replaceState(null,'',url)
  selectDirection(syntheticForward)
@@ -145,15 +170,15 @@ function selectDirection(forward){
   checks.forEach(check=>{check.checked=!check.disabled})
  }
  playback=preparePlayback(runs)
- syncLab(runs[0].direction,!!custom,historical,custom?.record)
+ syncLab(runs[0].direction,!!custom,historical,custom?.record,runs[0])
  const source=document.querySelector('.brand span')
- source.textContent=historical?'ERA5 · '+runs[0].parameters.duration_hours+' h sample':playback.source
- const interval=historical?runs[0].parameters.step_minutes+' minutes':'one hour'
+ source.textContent=historical?'ERA5 · '+runs[0].parameters.duration_hours+' h '+(closeView()?'sample':'Easter 2024'):playback.source
+ const interval=closeView()?runs[0].parameters.step_minutes+' minutes':'one hour'
  canvas.setAttribute('aria-label','Drag or use Shift plus arrow keys to rotate Earth. Left and right step '+interval+'. Scroll or pinch to zoom. Home resets the view. Space plays or pauses.')
  prev.title='Step left '+interval+' (←)'
  next.title='Step right '+interval+' (→)'
- prev.setAttribute('aria-label',historical?'Previous '+interval:'Previous hour')
- next.setAttribute('aria-label',historical?'Next '+interval:'Next hour')
+ prev.setAttribute('aria-label',closeView()?'Previous '+interval:'Previous hour')
+ next.setAttribute('aria-label',closeView()?'Next '+interval:'Next hour')
  source.title=[...new Set(runs.flatMap(run=>run.warnings))].join('\n')
  slider.max=playback.last
  slider.disabled=button.disabled=!playback.last
@@ -162,13 +187,13 @@ function selectDirection(forward){
  slider.value=0
  slider.setAttribute('aria-label',forward?'Time since release':'Time before arrival')
  document.querySelectorAll('.labels span').forEach((label,i)=>{
-  label.hidden=historical && i%2===1
-  if(historical){
+  label.hidden=closeView() && i%2===1
+  if(closeView()){
    const offset=(playback.minutes.at(-1)||0)*i/4
    label.textContent=i?(forward?'+':'−')+offset+'m':(forward?'Release':'Arrival')
    return
   }
-  label.textContent=i?(forward?'+':'−')+Number(((playback.minutes.at(-1)||0)*i/240).toFixed(2))+'h':(forward?'Release':'Arrival')
+  label.textContent=i?(forward?'+':'−')+Math.round((playback.minutes.at(-1)||0)*i/240)+'h':(forward?'Release':'Arrival')
  })
  if(center)draw()
 }
@@ -180,7 +205,8 @@ for(const [control,forward] of [[forwardButton,true],[backwardButton,false]]){
 }
 const clock=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})
 function home(){
- if(historical)return [-.3,-35.15,0]
+ if(closeView())return [-.3,-35.15,0]
+ if(historical)return [-5,-38.5,0]
  if(customRuns[runs[0].direction]?.record && playback.origin){
   const {lon_deg,lat_deg}=playback.origin
   return [-lon_deg,-lat_deg,0]
@@ -188,7 +214,7 @@ function home(){
  return [-6,-41.8,0]
 }
 const projection=geoOrthographic().precision(.4)
-const mapPath=geoPath(projection,b), trailPath=geoPath(projection,c)
+const mapPath=geoPath(projection,b), trailPath=geoPath(projection,c), overPath=geoPath(projection,o)
 const grid=geoGraticule10()
 const pointers=new Map()
 let frame, pending, min, normal, max, center
@@ -198,13 +224,13 @@ function resize(recenter=false){
  const w=innerWidth,h=innerHeight,d=devicePixelRatio
  if(recenter)projection.rotate(home())
  const fraction=normal && !recenter ? (projection.scale()-min)/(max-min) : null
- base.width=canvas.width=w*d;base.height=canvas.height=h*d
- b.scale(d,d);c.scale(d,d)
+ base.width=canvas.width=over.width=w*d;base.height=canvas.height=over.height=h*d
+ b.scale(d,d);c.scale(d,d);o.scale(d,d)
  const compact=w<=740 && h>510
  const height=compact?Math.max(160,h-290):h
  center=[w*.5,compact?165+height/2:h*.46]
  min=Math.min(w*.46,compact?height*.48:h*.36)
- const scale=historical?Math.min(w/2.4,height/1.75):Math.min(w/21,height/31.5)
+ const scale=closeView()?Math.min(w/2.4,height/1.75):Math.min(w/21,height/31.5)
  normal=Math.max(min,scale*180/Math.PI)
  // Cap zoom near the default view: the shaded relief loses fidelity at closer scales.
  max=normal*1.25
@@ -231,7 +257,12 @@ function paint(){
  b.beginPath();b.arc(...center,r,0,Math.PI*2);b.fillStyle=shade;b.fill()
  const origin=playback.origin
  const labelObstacles=['header','nav','footer'].map(selector=>document.querySelector(selector).getBoundingClientRect())
- countryLabels(b,projection,normal,origin?[origin.lon_deg,origin.lat_deg]:null,labelObstacles)
+ o.clearRect(0,0,innerWidth,innerHeight)
+ if(windShown()){
+  o.beginPath();overPath(countries);o.strokeStyle='#c9e6f2a0';o.lineWidth=.7;o.stroke()
+ }
+ countryLabels(windShown()?o:b,projection,normal,origin?[origin.lon_deg,origin.lat_deg]:null,labelObstacles)
+ windLegend()
  draw()
 }
 function refresh(){
@@ -289,8 +320,8 @@ function draw(){
   c.globalAlpha=1
  }
  if(time>0 && showStart){
-  const core=historical?6:Math.max(6,projection.scale()*.003+3)
-  const radius=core+(historical?3:Math.min(15,projection.scale()*.016))
+  const core=closeView()?6:Math.max(6,projection.scale()*.003+3)
+  const radius=core+(closeView()?3:Math.min(15,projection.scale()*.016))
   const fade=c.createRadialGradient(x,y,core,x,y,radius)
   fade.addColorStop(0,'black')
   fade.addColorStop(1,'rgba(0,0,0,0)')
@@ -299,12 +330,16 @@ function draw(){
  }
  c.globalCompositeOperation='destination-over'
  if(!historical)drawHeat(n)
+ if(windShown()){
+  c.drawImage(over,0,0,innerWidth,innerHeight)
+  wind.draw(c,projection,versor.cartesian,{level:windLevel(),date:stamp})
+ }
  c.drawImage(base,0,0,innerWidth,innerHeight)
  c.restore()
  if(!historical && forward && !document.body.classList.contains('lab-open'))paintSelection?.(c)
  if(showStart){
   c.fillStyle='white';c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.fill()
-  c.font='bold 13px system-ui';c.fillText(origin,x+10,y+(historical?19:4))
+  c.font='bold 13px system-ui';c.fillText(origin,x+10,y+(closeView()?19:4))
  }
 }
 
@@ -465,7 +500,7 @@ function togglePlayback(){
  if(frame)return stop()
  if(!playback.last)return
  if(+slider.value===playback.last){slider.value=0;playhead=null}
- const msPerMinute=historical?80:5
+ const msPerMinute=closeView()?80:5
  const end=playback.minutes[playback.last]
  const start=performance.now()-(playhead ?? playback.minutes[+slider.value])*msPerMinute
  playing(true)
@@ -486,7 +521,7 @@ window.addEventListener('keydown',e=>{
  if(!e.repeat)togglePlayback()
 })
 function step(direction){
- const delta=direction*(historical?runs[0].parameters.step_minutes:60)
+ const delta=direction*(closeView()?runs[0].parameters.step_minutes:60)
  stop()
  playhead=null
  if(!playback.last)return
@@ -505,10 +540,16 @@ window.addEventListener('keydown',e=>{
 prev.onclick=()=>step(-1)
 next.onclick=()=>step(1)
 slider.oninput=()=>{stop();playhead=null;draw()}
-checks.forEach(el=>el.onchange=draw)
+checks.forEach(el=>el.onchange=()=>{windLegend();draw()})
 window.onresize=()=>resize()
 selectDirection(true)
 resize(true)
+// ?t=<minutes> opens playback at that point, for demos and screenshots.
+if(params.has('t') && playback.last){
+ playhead=Math.max(0,Math.min(playback.minutes[playback.last],+params.get('t')||0))
+ slider.value=playback.positionAt(playhead).index
+ draw()
+}
 if(location.protocol==='file:'){
  document.querySelector('.study').hidden=true
 }else{

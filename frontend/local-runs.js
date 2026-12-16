@@ -21,7 +21,7 @@ export function matchResults(specs,results){
       run.dataset_id!==spec.dataset_id || ![850,700].includes(run.pressure_hpa)){
       throw Error('Saved result does not match the experiment.')
     }
-    const dataKind=spec.dataset_id==='arco-smoke'?'historical':'synthetic'
+    const dataKind=spec.dataset_id==='synthetic-playback'?'synthetic':'historical'
     if(run.data_kind!==dataKind)throw Error('Saved result has a different wind source.')
     const anchor=Date.parse(spec.release_time_utc ?? spec.arrival_time_utc)
     if(run.trajectories.some(path=>path.points.length && Date.parse(path.points[0].time_utc)!==anchor)){
@@ -65,7 +65,7 @@ export function mountLocalRuns(root,makeSpecs,replay){
     const subtitle=document.createElement('div')
     subtitle.className='sub'
     const utc=spec.release_time_utc ?? spec.arrival_time_utc
-    const source=spec.dataset_id==='arco-smoke'?'ERA5':'Synthetic'
+    const source=spec.dataset_id==='synthetic-playback'?'Synthetic':'ERA5'
     subtitle.textContent=source+' · '+utc.slice(5,16).replace('T',' ')+' UTC · '+spec.step_minutes+' min · '+id.slice(0,8)
     info.append(subtitle)
     if(status==='complete'){

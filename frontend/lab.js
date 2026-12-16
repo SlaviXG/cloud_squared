@@ -30,7 +30,7 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay)
         <div><strong>Experiment</strong><div class="sub" id="onmap"></div></div>
         <button id="close" title="Close (Esc)" aria-label="Close experiment">×</button></div>
       <div class="scroll">
-        <button id="sample">View ERA5 sample · 1 h</button>
+        <button id="sample">View ERA5 · Easter 2024</button>
         <div class="sub" id="sampleInfo" hidden></div>
         <slot></slot>
         ${import.meta.env.DEV?`<details id="saved" name="experiments">
@@ -186,19 +186,21 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay)
   })
   collapse(!open,false)
   render()
-  return (next,custom=false,historical=false,record)=>{
+  return (next,custom=false,historical=false,record,sample)=>{
     activeRecord=record
     live.hidden=el('#draft').hidden=el('.bottom').hidden=historical
     if(import.meta.env.DEV)el('#saved').hidden=historical
     el('#sampleInfo').hidden=!historical
-    el('#sample').textContent=historical?'Return to synthetic winds':'View ERA5 sample · 1 h'
+    el('#sample').textContent=historical?'Return to synthetic winds':'View ERA5 · Easter 2024'
     if(historical){
-      const spec=record?.specs[0] ?? {duration_hours:1,step_minutes:10}
+      const spec=record?.specs[0] ?? sample?.parameters ?? {duration_hours:1,step_minutes:10}
       const directionLabel=next==='forward'?'Forward':'Backward'
       el('#onmap').textContent='ERA5 · '+directionLabel+' · '+spec.duration_hours+' h · '+spec.step_minutes+' min'
       el('#sampleInfo').textContent=record
         ?'Historical winds over Algeria · '+(spec.release_time_utc ?? spec.arrival_time_utc).replace('T',' ').replace('Z',' UTC')
-        :'Historical winds over Algeria · 30 Mar 2024 · 00:00–01:00 UTC · One parcel per level'
+        :spec.duration_hours>6
+          ?'Historical winds · Release over western Algeria · '+spec.release_time_utc.slice(0,16).replace('T',' ')+' UTC · '+sample.trajectories.length+' parcels per level'
+          :'Historical winds over Algeria · 30 Mar 2024 · 00:00–01:00 UTC · One parcel per level'
       launcher.dataset.changed='false'
       return
     }
