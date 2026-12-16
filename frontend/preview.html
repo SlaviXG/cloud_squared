@@ -76,8 +76,16 @@ import {preparePlayback} from './playback.js'
 import {mountLab} from './lab.js'
 import {terrain} from './terrain.js'
 import {windField,SPEED_STOPS} from './windfield.js'
-let relief,wind
-fetch(windURL).then(r=>r.arrayBuffer()).then(buffer=>windField(windHeader,buffer)).then(field=>{wind=field;refresh()}).catch(console.warn)
+import {windFlow} from './windflow.js'
+let relief,wind,flow
+fetch(windURL).then(r=>r.arrayBuffer()).then(async buffer=>{
+ wind=await windField(windHeader,buffer)
+ flow=windFlow(windHeader,buffer)
+ refresh()
+ // Keep the streaks moving while playback is paused. Playback frames draw on their own.
+ const idle=()=>{if(windShown() && !frame && !document.hidden)draw();requestAnimationFrame(idle)}
+ requestAnimationFrame(idle)
+}).catch(console.warn)
 terrain().then(render=>{relief=render;refresh()}).catch(console.warn)
 const timeline=document.querySelector('.timeline')
 const prev=document.querySelector('#prev'), next=document.querySelector('#next')
@@ -331,6 +339,8 @@ function draw(){
  c.globalCompositeOperation='destination-over'
  if(!historical)drawHeat(n)
  if(windShown()){
+  // Under destination-over, earlier layers stay on top: streaks, borders, then speed colours.
+  flow?.draw(c,projection,{level:windLevel(),date:stamp})
   c.drawImage(over,0,0,innerWidth,innerHeight)
   wind.draw(c,projection,versor.cartesian,{level:windLevel(),date:stamp})
  }
