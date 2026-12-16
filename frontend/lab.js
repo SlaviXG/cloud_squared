@@ -191,6 +191,7 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay)
     live.hidden=el('#draft').hidden=el('.bottom').hidden=historical
     if(import.meta.env.DEV)el('#saved').hidden=historical
     el('#sampleInfo').hidden=!historical
+    el('#sample').hidden=!new URLSearchParams(location.search).has('synthetic') && historical
     el('#sample').textContent=historical?'Return to synthetic winds':'View ERA5 · Easter 2024'
     if(historical){
       const spec=record?.specs[0] ?? sample?.parameters ?? {duration_hours:1,step_minutes:10}

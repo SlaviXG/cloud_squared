@@ -60,7 +60,7 @@ const params=new URLSearchParams(location.search)
 const [countries,forwardLow,forwardHigh,low,high,regionalRuns]=await Promise.all(
  ['/countries.geojson',forwardLowURL,forwardHighURL,lowURL,highURL,regionalURL].map(readJSON)
 )
-// ?era5=smoke keeps the one-hour data check. Otherwise ERA5 shows the 48-hour Easter run.
+// ?era5=smoke keeps the one-hour data check. Otherwise the page shows the 75-hour Easter run.
 const sampleRuns=params.get('era5')==='smoke'?smokeRuns:regionalRuns
 const canvas=document.querySelector('canvas'), c=canvas.getContext('2d'), button=document.querySelector('#play'), slider=document.querySelector('#slider'), checks=document.querySelectorAll('label input')
 const base=document.createElement('canvas'), b=base.getContext('2d')
@@ -109,7 +109,8 @@ function drawHeat(n){
 }
 let paintSelection
 const customRuns={}
-let historical=params.has('era5')
+// The demo is the Easter 2024 ERA5 case. Synthetic winds stay only for development: ?synthetic.
+let historical=!params.has('synthetic')
 // The one-hour smoke check needs a close camera and slow playback. Longer runs use the regional view.
 const closeView=()=>historical && runs[0].parameters.duration_hours<=6
 // The ERA5 wind layer follows the first visible pressure level.
@@ -137,8 +138,8 @@ function setHistorical(enabled){
  historical=enabled
  checks.forEach((check,i)=>{check.checked=historical || syntheticLayers[i]})
  const url=new URL(location.href)
- if(historical)url.searchParams.set('era5',params.get('era5')==='smoke'?'smoke':'1')
- else url.searchParams.delete('era5')
+ if(historical)url.searchParams.delete('synthetic')
+ else url.searchParams.set('synthetic','1')
  if(location.protocol!=='file:')history.replaceState(null,'',url)
  selectDirection(syntheticForward)
  resize(true)
