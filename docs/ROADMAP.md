@@ -2,7 +2,7 @@
 
 Cloud² should make atmospheric transport questions quick to ask, honest to answer and cheap to scale. Each stage below adds scientific evidence first and spectacle second. Every item says why it matters. Targets are goals, not achievements.
 
-![Where we are today: 450 ERA5 parcels arriving over central Europe](images/easter-2024-arrival.png)
+![Where we are today: 450 ERA5 parcels arriving over central Europe](images/easter-2024-arrival.jpg)
 
 ## Now: done on 16 December 2026
 

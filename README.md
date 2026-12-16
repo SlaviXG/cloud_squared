@@ -4,7 +4,7 @@
 
 > One atmosphere. Many possible trajectories. Why simulate just one?
 
-![Air parcels released over western Algeria arrive over central Europe after 75 hours](docs/images/easter-2024-arrival.png)
+![Air parcels released over western Algeria arrive over central Europe after 75 hours](docs/images/easter-2024-arrival.jpg)
 
 *The end of the 75-hour Easter 2024 run, 30 March 17:00 UTC. Our solver computed 450 air-parcel paths from ERA5 reanalysis winds at 850 hPa and 700 hPa. The parcels were released over western Algeria and now lie over Germany and its neighbours.*
 
@@ -33,9 +33,11 @@ Built for the Imperial AI Agents Buildathon (Anthropic × Modal), 16 December 20
 - There is no diffusion and no ensemble, so the run has no uncertainty estimate.
 - The run covers one release time and one release region. We have not yet scored it against observations or the UBA reference trajectory.
 
-| 50 hours in | Wind layer and experiment panel |
+| 50 hours in | Experiment picker and cloud runs |
 |---|---|
-| ![Parcels crossing the Mediterranean 50 hours after release](docs/images/easter-2024-50h.png) | ![ERA5 wind speed layer with the Experiment panel open](docs/images/easter-2024-wind.png) |
+| ![Parcels crossing the Mediterranean 50 hours after release](docs/images/easter-2024-50h.jpg) | ![The Experiment panel lists the Easter run and saved runs with Modal or Local badges, over the ERA5 wind layer 20 hours in](docs/images/easter-2024-panel.jpg) |
+
+![The Cloud² agent panel, which proposes experiments for the solver to compute, over the 75-hour arrival](docs/images/easter-2024-agent.jpg)
 
 ## How it works
 
