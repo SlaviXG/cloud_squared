@@ -1,4 +1,6 @@
-import {mountLocalRuns} from './local-runs.js'
+import {mountLocalRuns,loadRecord} from './local-runs.js'
+import {mountCloudActivity,pokeCloudActivity} from './cloud-activity.js'
+import activityCss from './cloud-activity.css?inline'
 import {makeDraggable} from './panel-drag.js'
 import css from './lab.css?inline'
 import {fields,baseline,propose,makeRequests} from './experiment-plan.js'
@@ -13,30 +15,26 @@ function fresh(direction){
   return {base,values:{...base},owners:{},locks:new Set(),reason:''}
 }
 
-export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay){
+export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay,onDefault){
   const launcher=document.querySelector('#experiments')
-  let separate=false,activeRecord
+  let separate=false,activeRecord,activeKey='default',records=[],picksKey,defaultInfo='850 + 700 hPa · 225 parcels · 75 h'
   const host=document.createElement('div')
   const root=host.attachShadow({mode:'open'})
   const live=document.querySelector('#liveControls')
   host.append(live)
   document.body.append(host)
   live.hidden=false
-  root.innerHTML=`<style>${css}</style>
+  root.innerHTML=`<style>${css}${activityCss}</style>
 
     <aside aria-label="Experiment draft">
       <div class="top" tabindex="0" role="group" aria-label="Move experiment panel with arrow keys" title="Drag to move · Double-click to reset position">
         <div><strong>Experiment</strong><div class="sub" id="onmap"></div></div>
         <button id="close" title="Close (Esc)" aria-label="Close experiment">×</button></div>
       <div class="scroll">
-        <button id="sample">View ERA5 · Easter 2024</button>
-        <div class="sub" id="sampleInfo" hidden></div>
+        <div id="picks" role="group" aria-label="Experiment on the globe"></div>
+        <div class="sub" id="pickStatus" role="status"></div>
+        <div id="cloud"></div>
         <slot></slot>
-        ${import.meta.env.DEV?`<details id="saved" name="experiments">
-          <summary>Saved runs</summary>
-          <div class="bar"><span class="sub" id="runStatus" role="status"></span><button id="refresh">Refresh</button></div>
-          <div id="runs"></div>
-        </details>`:''}
         <details id="draft" name="experiments">
         <summary>Experiment draft</summary>
         <div class="tools"><button id="example">Try agent example</button><button id="reset">Reset draft</button></div>
@@ -49,17 +47,51 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay)
         <div><div id="summary"></div><div id="work" class="sub"></div></div>
         <div class="bar">
           <button id="save">Export JSON</button>
-          ${import.meta.env.DEV?'<button id="run">Run locally</button>':''}
+          ${import.meta.env.DEV?'<button id="run">Run</button>':''}
         </div>
         <div id="problem" role="status" hidden></div>
       </div>
     </aside>`
   const el=selector=>root.querySelector(selector)
-  el('#sample').onclick=()=>{
-    collapse(true,false)
-    onSample()
-    launcher.focus({preventScroll:true})
+  // Experiment selector: the bundled Easter run, then completed runs from the run API.
+  const esc=text=>String(text).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
+  const utcShort=value=>value?new Date(value).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'UTC'}).replace(',','')+' UTC':''
+  function pickEntry(record){
+    const spec=record.specs[0]
+    const levels=[...new Set(record.specs.map(s=>s.pressure_hpa))].join(' + ')
+    const parcels=spec.initial_particles?.length
+    const synthetic=spec.dataset_id==='synthetic-playback'
+    const backend=record.progress?.backend==='modal'?'Modal':'Local'
+    return {key:record.id,record,
+      main:(synthetic?'Synthetic · ':'')+(spec.direction==='backward'?'Backward':'Forward')+' · '+utcShort(spec.release_time_utc??spec.arrival_time_utc),
+      sub:levels+' hPa'+(parcels?' · '+parcels+' parcels':'')+' · '+spec.duration_hours+' h',badge:backend}
   }
+  function renderPicks(){
+    const entries=[{key:'default',main:'Sahara dust · Easter 2024',sub:defaultInfo,badge:'ERA5'},
+      ...records.filter(r=>r?.status==='complete'&&r.specs?.length).slice(0,8).map(pickEntry)]
+    const key=activeKey+'|'+defaultInfo+'|'+entries.map(e=>e.key).join(',')
+    if(key===picksKey)return
+    picksKey=key
+    el('#picks').innerHTML=entries.map(e=>`<button class="pick" data-key="${esc(e.key)}" aria-pressed="${e.key===activeKey}">
+      <span class="pick-main">${esc(e.main)}</span><span class="badge" data-badge="${esc(e.badge)}">${esc(e.badge)}</span>
+      <span class="pick-sub">${esc(e.sub)}</span></button>`).join('')
+    el('#picks').querySelectorAll('.pick').forEach((button,i)=>button.onclick=()=>choose(entries[i],button))
+  }
+  let choosing=0
+  async function choose(entry,button){
+    const current=++choosing
+    el('#pickStatus').textContent=''
+    if(entry.key==='default'){activeKey='default';onDefault?.();return}
+    button.setAttribute('aria-busy','true')
+    try{
+      const runs=await loadRecord(entry.record)
+      if(current!==choosing)return
+      onReplay(runs,entry.record)
+    }catch(error){
+      if(current===choosing)el('#pickStatus').textContent=error.message
+    }finally{button.removeAttribute('aria-busy')}
+  }
+  if(import.meta.env.DEV)mountCloudActivity({container:el('#cloud'),indicator:launcher,onRecords(list){records=list;renderPicks()}})
   const plans={forward:fresh('forward'),backward:fresh('backward')}
   let direction=initialDirection
   const controls={}
@@ -157,23 +189,18 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay)
     a.click()
     setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
-  const stopLoading=import.meta.env.DEV?mountLocalRuns(root,
+  if(import.meta.env.DEV)mountLocalRuns(root,
     id=>makeRequests(plans[direction],templates[direction],id),
-    (runs,record)=>{
-      onReplay(runs,record)
-      collapse(true)
-      launcher.focus({preventScroll:true})
-    }
-  ):null
+    ()=>{
+      pokeCloudActivity()
+      el('#draft').open=false
+      el('.scroll').scrollTop=0
+    })
   const fit=makeDraggable(el('aside'),el('.top'))
   function collapse(hidden,notify=true){
     el('aside').hidden=hidden
     launcher.setAttribute('aria-expanded',String(!hidden))
     document.body.classList.toggle('lab-open',!hidden)
-    if(hidden && stopLoading){
-      stopLoading()
-      el('#saved').open=false
-    }
     if(!hidden)fit()
     if(notify)onToggle?.()
   }
@@ -188,19 +215,15 @@ export function mountLab(initialDirection,open=false,onToggle,onSample,onReplay)
   return (next,custom=false,historical=false,record,sample)=>{
     activeRecord=record
     live.hidden=el('#draft').hidden=el('.bottom').hidden=historical
-    if(import.meta.env.DEV)el('#saved').hidden=historical
-    el('#sampleInfo').hidden=!historical
-    el('#sample').hidden=!new URLSearchParams(location.search).has('synthetic') && historical
-    el('#sample').textContent=historical?'Return to synthetic winds':'View ERA5 · Easter 2024'
+    activeKey=record?.id ?? (historical?'default':'')
+    if(historical && !record && sample?.trajectories){
+      defaultInfo='850 + 700 hPa · '+sample.trajectories.length+' parcels · '+sample.parameters.duration_hours+' h'
+    }
+    renderPicks()
     if(historical){
       const spec=record?.specs[0] ?? sample?.parameters ?? {duration_hours:1,step_minutes:10}
       const directionLabel=next==='forward'?'Forward':'Backward'
       el('#onmap').textContent='ERA5 · '+directionLabel+' · '+spec.duration_hours+' h · '+spec.step_minutes+' min'
-      el('#sampleInfo').textContent=record
-        ?'Historical winds over Algeria · '+(spec.release_time_utc ?? spec.arrival_time_utc).replace('T',' ').replace('Z',' UTC')
-        :spec.duration_hours>6
-          ?'Historical winds · Release over western Algeria · '+new Date(spec.release_time_utc).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'})+' UTC · '+sample.trajectories.length+' parcels per level'
-          :'Historical winds over Algeria · 30 Mar 2024 · 00:00–01:00 UTC · One parcel per level'
       launcher.dataset.changed='false'
       return
     }

@@ -54,3 +54,15 @@ details[open] summary{padding-bottom:12px}
 .run{border-top:1px solid #ffffff18;padding:10px 0;overflow-wrap:anywhere}
 .run span{display:block;margin-top:4px;color:#ffc989;font-size:12px}
 .run button,#refresh{color:#a8e5f1;background:#a3eafa10}
+
+/* Experiment selector */
+#picks{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.pick{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;width:100%;text-align:left;padding:9px 11px;border-radius:9px;border:1px solid transparent;background:#ffffff05;transition:background-color .15s,border-color .2s,box-shadow .2s}
+.pick[aria-pressed=true]{background:#a8e5f112;border-color:#a8e5f140;box-shadow:inset 2px 0 0 #a8e5f1}
+.pick[aria-busy=true]{opacity:.6;cursor:progress}
+.pick-main{font-weight:560;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick-sub{grid-column:1/-1;font-size:11.5px;color:#9fb6c4;font-variant-numeric:tabular-nums}
+.badge{font-size:9.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:5px;background:#ffffff10;color:#b9cfda}
+.badge[data-badge=Modal]{background:#8ff0bd1a;color:#9ff0c4}
+#pickStatus{color:#ffc989}
+#pickStatus:empty{display:none}
